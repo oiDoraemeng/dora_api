@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -292,8 +293,22 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 	}
 
-	for scanner.Scan() {
-		line := scanner.Text()
+	resultWithUsage := func() *OpenAIForwardResult {
+		return &OpenAIForwardResult{
+			RequestID:       requestID,
+			Usage:           usage,
+			Model:           originalModel,
+			BillingModel:    billingModel,
+			UpstreamModel:   upstreamModel,
+			ReasoningEffort: reasoningEffort,
+			ServiceTier:     serviceTier,
+			Stream:          true,
+			Duration:        time.Since(startTime),
+			FirstTokenMs:    firstTokenMs,
+		}
+	}
+
+	processLine := func(line string) {
 		refusalDetector.ObserveSSELine(line)
 		if payload, ok := extractOpenAISSEDataLine(line); ok {
 			trimmedPayload := strings.TrimSpace(payload)
@@ -314,55 +329,134 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			if !clientDisconnected && clientOutputStarted {
 				c.Writer.Flush()
 			}
-			continue
+			return
 		}
 		if !clientDisconnected && clientOutputStarted {
 			c.Writer.Flush()
 		}
 	}
 
-	if err := scanner.Err(); err != nil {
-		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			logger.L().Warn("openai chat_completions raw: stream read error",
-				zap.Error(err),
-				zap.String("request_id", requestID),
-			)
-		}
-	} else if !clientDisconnected && !clientOutputStarted {
-		if refusalDetector.IsSilentRefusal() {
-			return nil, newOpenAISilentRefusalFailoverError(c, account, requestID)
-		}
-		if len(pendingLines) > 0 {
-			writeStreamHeaders()
-			for _, pending := range pendingLines {
-				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
-					clientDisconnected = true
-					logger.L().Debug("openai chat_completions raw: client disconnected during final flush",
-						zap.Error(werr),
-						zap.String("request_id", requestID),
-					)
-					break
+	finishStream := func(err error) (*OpenAIForwardResult, error) {
+		if err == nil && !clientDisconnected && !clientOutputStarted {
+			if refusalDetector.IsSilentRefusal() {
+				return nil, newOpenAISilentRefusalFailoverError(c, account, requestID)
+			}
+			if len(pendingLines) > 0 {
+				writeStreamHeaders()
+				for _, pending := range pendingLines {
+					if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
+						clientDisconnected = true
+						logger.L().Debug("openai chat_completions raw: client disconnected during final flush",
+							zap.Error(werr),
+							zap.String("request_id", requestID),
+						)
+						break
+					}
+				}
+				if !clientDisconnected {
+					c.Writer.Flush()
+					clientOutputStarted = true
 				}
 			}
-			if !clientDisconnected {
-				c.Writer.Flush()
-				clientOutputStarted = true
+		}
+		if err != nil {
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				logger.L().Warn("openai chat_completions raw: stream read error",
+					zap.Error(err),
+					zap.String("request_id", requestID),
+				)
 			}
 		}
+		return resultWithUsage(), nil
 	}
 
-	return &OpenAIForwardResult{
-		RequestID:       requestID,
-		Usage:           usage,
-		Model:           originalModel,
-		BillingModel:    billingModel,
-		UpstreamModel:   upstreamModel,
-		ReasoningEffort: reasoningEffort,
-		ServiceTier:     serviceTier,
-		Stream:          true,
-		Duration:        time.Since(startTime),
-		FirstTokenMs:    firstTokenMs,
-	}, nil
+	handleStreamTimeout := func(streamInterval time.Duration) (*OpenAIForwardResult, error) {
+		logger.L().Warn("openai chat_completions raw: data interval timeout",
+			zap.Int64("account_id", account.ID),
+			zap.String("request_id", requestID),
+			zap.String("model", originalModel),
+			zap.Duration("interval", streamInterval),
+		)
+		if s.rateLimitService != nil && c != nil && c.Request != nil {
+			s.rateLimitService.HandleStreamTimeout(c.Request.Context(), account, originalModel)
+		}
+		if clientDisconnected {
+			return resultWithUsage(), fmt.Errorf("stream usage incomplete after timeout")
+		}
+		if c != nil && c.Writer != nil && !c.Writer.Written() {
+			return nil, s.newOpenAIStreamFailoverError(c, account, false, requestID, nil, "OpenAI raw chat stream data interval timeout")
+		}
+		if c == nil || c.Writer == nil {
+			return resultWithUsage(), errOpenAIStreamDataIntervalTimeout
+		}
+		if _, werr := fmt.Fprint(c.Writer, buildChatStreamErrorSSE("stream_timeout", "Upstream stream timed out")); werr != nil {
+			clientDisconnected = true
+			return resultWithUsage(), errOpenAIStreamDataIntervalTimeout
+		}
+		_, _ = fmt.Fprint(c.Writer, "data: [DONE]\n\n")
+		c.Writer.Flush()
+		return resultWithUsage(), errOpenAIStreamDataIntervalTimeout
+	}
+
+	streamInterval := s.openAIStreamDataIntervalTimeout()
+	if streamInterval <= 0 {
+		for scanner.Scan() {
+			processLine(scanner.Text())
+		}
+		return finishStream(scanner.Err())
+	}
+
+	type scanEvent struct {
+		line string
+		err  error
+	}
+	events := make(chan scanEvent, 16)
+	done := make(chan struct{})
+	var lastReadAt int64
+	atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
+	sendEvent := func(ev scanEvent) bool {
+		select {
+		case events <- ev:
+			return true
+		case <-done:
+			return false
+		}
+	}
+	go func() {
+		defer close(events)
+		for scanner.Scan() {
+			atomic.StoreInt64(&lastReadAt, time.Now().UnixNano())
+			if !sendEvent(scanEvent{line: scanner.Text()}) {
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			_ = sendEvent(scanEvent{err: err})
+		}
+	}()
+	defer close(done)
+
+	intervalTicker := time.NewTicker(streamInterval)
+	defer intervalTicker.Stop()
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				return finishStream(nil)
+			}
+			if ev.err != nil {
+				return finishStream(ev.err)
+			}
+			processLine(ev.line)
+
+		case <-intervalTicker.C:
+			lastRead := time.Unix(0, atomic.LoadInt64(&lastReadAt))
+			if time.Since(lastRead) < streamInterval {
+				continue
+			}
+			return handleStreamTimeout(streamInterval)
+		}
+	}
 }
 
 // ensureOpenAIChatStreamUsage 确保 raw Chat Completions 流式请求会让上游返回 usage。
