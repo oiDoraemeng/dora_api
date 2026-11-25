@@ -83,13 +83,7 @@ func writeOpenCodeUnsupportedModelError(c *gin.Context, isAnthropic bool, model 
 	if c != nil {
 		MarkClientErrorForRewrite(c)
 		if isAnthropic {
-			c.JSON(http.StatusBadRequest, gin.H{
-				"type": "error",
-				"error": gin.H{
-					"type":    "invalid_request_error",
-					"message": msg,
-				},
-			})
+			writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", msg)
 		} else {
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": gin.H{
