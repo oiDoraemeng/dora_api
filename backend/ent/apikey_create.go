@@ -139,6 +139,34 @@ func (_c *APIKeyCreate) SetIPBlacklist(v []string) *APIKeyCreate {
 	return _c
 }
 
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (_c *APIKeyCreate) SetInputUsageCorrectionEnabled(v bool) *APIKeyCreate {
+	_c.mutation.SetInputUsageCorrectionEnabled(v)
+	return _c
+}
+
+// SetNillableInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableInputUsageCorrectionEnabled(v *bool) *APIKeyCreate {
+	if v != nil {
+		_c.SetInputUsageCorrectionEnabled(*v)
+	}
+	return _c
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (_c *APIKeyCreate) SetInputUsageAllowancePercent(v int) *APIKeyCreate {
+	_c.mutation.SetInputUsageAllowancePercent(v)
+	return _c
+}
+
+// SetNillableInputUsageAllowancePercent sets the "input_usage_allowance_percent" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableInputUsageAllowancePercent(v *int) *APIKeyCreate {
+	if v != nil {
+		_c.SetInputUsageAllowancePercent(*v)
+	}
+	return _c
+}
+
 // SetQuota sets the "quota" field.
 func (_c *APIKeyCreate) SetQuota(v float64) *APIKeyCreate {
 	_c.mutation.SetQuota(v)
@@ -387,6 +415,14 @@ func (_c *APIKeyCreate) defaults() error {
 		v := apikey.DefaultStatus
 		_c.mutation.SetStatus(v)
 	}
+	if _, ok := _c.mutation.InputUsageCorrectionEnabled(); !ok {
+		v := apikey.DefaultInputUsageCorrectionEnabled
+		_c.mutation.SetInputUsageCorrectionEnabled(v)
+	}
+	if _, ok := _c.mutation.InputUsageAllowancePercent(); !ok {
+		v := apikey.DefaultInputUsageAllowancePercent
+		_c.mutation.SetInputUsageAllowancePercent(v)
+	}
 	if _, ok := _c.mutation.Quota(); !ok {
 		v := apikey.DefaultQuota
 		_c.mutation.SetQuota(v)
@@ -455,6 +491,17 @@ func (_c *APIKeyCreate) check() error {
 	if v, ok := _c.mutation.Status(); ok {
 		if err := apikey.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "APIKey.status": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.InputUsageCorrectionEnabled(); !ok {
+		return &ValidationError{Name: "input_usage_correction_enabled", err: errors.New(`ent: missing required field "APIKey.input_usage_correction_enabled"`)}
+	}
+	if _, ok := _c.mutation.InputUsageAllowancePercent(); !ok {
+		return &ValidationError{Name: "input_usage_allowance_percent", err: errors.New(`ent: missing required field "APIKey.input_usage_allowance_percent"`)}
+	}
+	if v, ok := _c.mutation.InputUsageAllowancePercent(); ok {
+		if err := apikey.InputUsageAllowancePercentValidator(v); err != nil {
+			return &ValidationError{Name: "input_usage_allowance_percent", err: fmt.Errorf(`ent: validator failed for field "APIKey.input_usage_allowance_percent": %w`, err)}
 		}
 	}
 	if _, ok := _c.mutation.Quota(); !ok {
@@ -546,6 +593,14 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.IPBlacklist(); ok {
 		_spec.SetField(apikey.FieldIPBlacklist, field.TypeJSON, value)
 		_node.IPBlacklist = value
+	}
+	if value, ok := _c.mutation.InputUsageCorrectionEnabled(); ok {
+		_spec.SetField(apikey.FieldInputUsageCorrectionEnabled, field.TypeBool, value)
+		_node.InputUsageCorrectionEnabled = value
+	}
+	if value, ok := _c.mutation.InputUsageAllowancePercent(); ok {
+		_spec.SetField(apikey.FieldInputUsageAllowancePercent, field.TypeInt, value)
+		_node.InputUsageAllowancePercent = value
 	}
 	if value, ok := _c.mutation.Quota(); ok {
 		_spec.SetField(apikey.FieldQuota, field.TypeFloat64, value)
@@ -844,6 +899,36 @@ func (u *APIKeyUpsert) UpdateIPBlacklist() *APIKeyUpsert {
 // ClearIPBlacklist clears the value of the "ip_blacklist" field.
 func (u *APIKeyUpsert) ClearIPBlacklist() *APIKeyUpsert {
 	u.SetNull(apikey.FieldIPBlacklist)
+	return u
+}
+
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (u *APIKeyUpsert) SetInputUsageCorrectionEnabled(v bool) *APIKeyUpsert {
+	u.Set(apikey.FieldInputUsageCorrectionEnabled, v)
+	return u
+}
+
+// UpdateInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateInputUsageCorrectionEnabled() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldInputUsageCorrectionEnabled)
+	return u
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsert) SetInputUsageAllowancePercent(v int) *APIKeyUpsert {
+	u.Set(apikey.FieldInputUsageAllowancePercent, v)
+	return u
+}
+
+// UpdateInputUsageAllowancePercent sets the "input_usage_allowance_percent" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateInputUsageAllowancePercent() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldInputUsageAllowancePercent)
+	return u
+}
+
+// AddInputUsageAllowancePercent adds v to the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsert) AddInputUsageAllowancePercent(v int) *APIKeyUpsert {
+	u.Add(apikey.FieldInputUsageAllowancePercent, v)
 	return u
 }
 
@@ -1280,6 +1365,41 @@ func (u *APIKeyUpsertOne) UpdateIPBlacklist() *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) ClearIPBlacklist() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearIPBlacklist()
+	})
+}
+
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (u *APIKeyUpsertOne) SetInputUsageCorrectionEnabled(v bool) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetInputUsageCorrectionEnabled(v)
+	})
+}
+
+// UpdateInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateInputUsageCorrectionEnabled() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateInputUsageCorrectionEnabled()
+	})
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsertOne) SetInputUsageAllowancePercent(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetInputUsageAllowancePercent(v)
+	})
+}
+
+// AddInputUsageAllowancePercent adds v to the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsertOne) AddInputUsageAllowancePercent(v int) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddInputUsageAllowancePercent(v)
+	})
+}
+
+// UpdateInputUsageAllowancePercent sets the "input_usage_allowance_percent" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateInputUsageAllowancePercent() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateInputUsageAllowancePercent()
 	})
 }
 
@@ -1918,6 +2038,41 @@ func (u *APIKeyUpsertBulk) UpdateIPBlacklist() *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) ClearIPBlacklist() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.ClearIPBlacklist()
+	})
+}
+
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (u *APIKeyUpsertBulk) SetInputUsageCorrectionEnabled(v bool) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetInputUsageCorrectionEnabled(v)
+	})
+}
+
+// UpdateInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateInputUsageCorrectionEnabled() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateInputUsageCorrectionEnabled()
+	})
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsertBulk) SetInputUsageAllowancePercent(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetInputUsageAllowancePercent(v)
+	})
+}
+
+// AddInputUsageAllowancePercent adds v to the "input_usage_allowance_percent" field.
+func (u *APIKeyUpsertBulk) AddInputUsageAllowancePercent(v int) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddInputUsageAllowancePercent(v)
+	})
+}
+
+// UpdateInputUsageAllowancePercent sets the "input_usage_allowance_percent" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateInputUsageAllowancePercent() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateInputUsageAllowancePercent()
 	})
 }
 

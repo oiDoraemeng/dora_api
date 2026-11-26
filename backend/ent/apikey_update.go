@@ -190,6 +190,41 @@ func (_u *APIKeyUpdate) ClearIPBlacklist() *APIKeyUpdate {
 	return _u
 }
 
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (_u *APIKeyUpdate) SetInputUsageCorrectionEnabled(v bool) *APIKeyUpdate {
+	_u.mutation.SetInputUsageCorrectionEnabled(v)
+	return _u
+}
+
+// SetNillableInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableInputUsageCorrectionEnabled(v *bool) *APIKeyUpdate {
+	if v != nil {
+		_u.SetInputUsageCorrectionEnabled(*v)
+	}
+	return _u
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (_u *APIKeyUpdate) SetInputUsageAllowancePercent(v int) *APIKeyUpdate {
+	_u.mutation.ResetInputUsageAllowancePercent()
+	_u.mutation.SetInputUsageAllowancePercent(v)
+	return _u
+}
+
+// SetNillableInputUsageAllowancePercent sets the "input_usage_allowance_percent" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableInputUsageAllowancePercent(v *int) *APIKeyUpdate {
+	if v != nil {
+		_u.SetInputUsageAllowancePercent(*v)
+	}
+	return _u
+}
+
+// AddInputUsageAllowancePercent adds value to the "input_usage_allowance_percent" field.
+func (_u *APIKeyUpdate) AddInputUsageAllowancePercent(v int) *APIKeyUpdate {
+	_u.mutation.AddInputUsageAllowancePercent(v)
+	return _u
+}
+
 // SetQuota sets the "quota" field.
 func (_u *APIKeyUpdate) SetQuota(v float64) *APIKeyUpdate {
 	_u.mutation.ResetQuota()
@@ -560,6 +595,11 @@ func (_u *APIKeyUpdate) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "APIKey.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.InputUsageAllowancePercent(); ok {
+		if err := apikey.InputUsageAllowancePercentValidator(v); err != nil {
+			return &ValidationError{Name: "input_usage_allowance_percent", err: fmt.Errorf(`ent: validator failed for field "APIKey.input_usage_allowance_percent": %w`, err)}
+		}
+	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "APIKey.user"`)
 	}
@@ -623,6 +663,15 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.IPBlacklistCleared() {
 		_spec.ClearField(apikey.FieldIPBlacklist, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.InputUsageCorrectionEnabled(); ok {
+		_spec.SetField(apikey.FieldInputUsageCorrectionEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.InputUsageAllowancePercent(); ok {
+		_spec.SetField(apikey.FieldInputUsageAllowancePercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInputUsageAllowancePercent(); ok {
+		_spec.AddField(apikey.FieldInputUsageAllowancePercent, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Quota(); ok {
 		_spec.SetField(apikey.FieldQuota, field.TypeFloat64, value)
@@ -974,6 +1023,41 @@ func (_u *APIKeyUpdateOne) AppendIPBlacklist(v []string) *APIKeyUpdateOne {
 // ClearIPBlacklist clears the value of the "ip_blacklist" field.
 func (_u *APIKeyUpdateOne) ClearIPBlacklist() *APIKeyUpdateOne {
 	_u.mutation.ClearIPBlacklist()
+	return _u
+}
+
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (_u *APIKeyUpdateOne) SetInputUsageCorrectionEnabled(v bool) *APIKeyUpdateOne {
+	_u.mutation.SetInputUsageCorrectionEnabled(v)
+	return _u
+}
+
+// SetNillableInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableInputUsageCorrectionEnabled(v *bool) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetInputUsageCorrectionEnabled(*v)
+	}
+	return _u
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (_u *APIKeyUpdateOne) SetInputUsageAllowancePercent(v int) *APIKeyUpdateOne {
+	_u.mutation.ResetInputUsageAllowancePercent()
+	_u.mutation.SetInputUsageAllowancePercent(v)
+	return _u
+}
+
+// SetNillableInputUsageAllowancePercent sets the "input_usage_allowance_percent" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableInputUsageAllowancePercent(v *int) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetInputUsageAllowancePercent(*v)
+	}
+	return _u
+}
+
+// AddInputUsageAllowancePercent adds value to the "input_usage_allowance_percent" field.
+func (_u *APIKeyUpdateOne) AddInputUsageAllowancePercent(v int) *APIKeyUpdateOne {
+	_u.mutation.AddInputUsageAllowancePercent(v)
 	return _u
 }
 
@@ -1360,6 +1444,11 @@ func (_u *APIKeyUpdateOne) check() error {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "APIKey.status": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.InputUsageAllowancePercent(); ok {
+		if err := apikey.InputUsageAllowancePercentValidator(v); err != nil {
+			return &ValidationError{Name: "input_usage_allowance_percent", err: fmt.Errorf(`ent: validator failed for field "APIKey.input_usage_allowance_percent": %w`, err)}
+		}
+	}
 	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
 		return errors.New(`ent: clearing a required unique edge "APIKey.user"`)
 	}
@@ -1440,6 +1529,15 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 	}
 	if _u.mutation.IPBlacklistCleared() {
 		_spec.ClearField(apikey.FieldIPBlacklist, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.InputUsageCorrectionEnabled(); ok {
+		_spec.SetField(apikey.FieldInputUsageCorrectionEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.InputUsageAllowancePercent(); ok {
+		_spec.SetField(apikey.FieldInputUsageAllowancePercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedInputUsageAllowancePercent(); ok {
+		_spec.AddField(apikey.FieldInputUsageAllowancePercent, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Quota(); ok {
 		_spec.SetField(apikey.FieldQuota, field.TypeFloat64, value)

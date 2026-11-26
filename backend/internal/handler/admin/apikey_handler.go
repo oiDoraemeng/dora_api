@@ -24,8 +24,10 @@ func NewAdminAPIKeyHandler(adminService service.AdminService) *AdminAPIKeyHandle
 
 // AdminUpdateAPIKeyGroupRequest represents the request to update an API key.
 type AdminUpdateAPIKeyGroupRequest struct {
-	GroupID             *int64 `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
-	ResetRateLimitUsage *bool  `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
+	InputUsageCorrectionEnabled *bool  `json:"input_usage_correction_enabled"`
+	InputUsageAllowancePercent  *int   `json:"input_usage_allowance_percent" binding:"omitempty,min=0,max=10000"`
+	GroupID                     *int64 `json:"group_id"`               // nil=不修改, 0=解绑, >0=绑定到目标分组
+	ResetRateLimitUsage         *bool  `json:"reset_rate_limit_usage"` // true=重置 5h/1d/7d 限速用量
 }
 
 // UpdateGroup handles updating an API key's admin-managed fields.
@@ -60,6 +62,14 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 	if resetKey != nil && req.GroupID == nil {
 		result.APIKey = resetKey
 	}
+	if req.InputUsageCorrectionEnabled != nil || req.InputUsageAllowancePercent != nil {
+		key, err := h.adminService.AdminUpdateAPIKeyInputUsage(c.Request.Context(), keyID, req.InputUsageCorrectionEnabled, req.InputUsageAllowancePercent)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		result.APIKey = key
+	}
 
 	resp := struct {
 		APIKey                 *dto.APIKey `json:"api_key"`
@@ -67,7 +77,7 @@ func (h *AdminAPIKeyHandler) UpdateGroup(c *gin.Context) {
 		GrantedGroupID         *int64      `json:"granted_group_id,omitempty"`
 		GrantedGroupName       string      `json:"granted_group_name,omitempty"`
 	}{
-		APIKey:                 dto.APIKeyFromService(result.APIKey),
+		APIKey:                 dto.APIKeyFromServiceAdmin(result.APIKey),
 		AutoGrantedGroupAccess: result.AutoGrantedGroupAccess,
 		GrantedGroupID:         result.GrantedGroupID,
 		GrantedGroupName:       result.GrantedGroupName,

@@ -37,6 +37,10 @@ const (
 	FieldIPWhitelist = "ip_whitelist"
 	// FieldIPBlacklist holds the string denoting the ip_blacklist field in the database.
 	FieldIPBlacklist = "ip_blacklist"
+	// FieldInputUsageCorrectionEnabled holds the string denoting the input_usage_correction_enabled field in the database.
+	FieldInputUsageCorrectionEnabled = "input_usage_correction_enabled"
+	// FieldInputUsageAllowancePercent holds the string denoting the input_usage_allowance_percent field in the database.
+	FieldInputUsageAllowancePercent = "input_usage_allowance_percent"
 	// FieldQuota holds the string denoting the quota field in the database.
 	FieldQuota = "quota"
 	// FieldQuotaUsed holds the string denoting the quota_used field in the database.
@@ -106,6 +110,8 @@ var Columns = []string{
 	FieldLastUsedAt,
 	FieldIPWhitelist,
 	FieldIPBlacklist,
+	FieldInputUsageCorrectionEnabled,
+	FieldInputUsageAllowancePercent,
 	FieldQuota,
 	FieldQuotaUsed,
 	FieldExpiresAt,
@@ -152,6 +158,12 @@ var (
 	DefaultStatus string
 	// StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	StatusValidator func(string) error
+	// DefaultInputUsageCorrectionEnabled holds the default value on creation for the "input_usage_correction_enabled" field.
+	DefaultInputUsageCorrectionEnabled bool
+	// DefaultInputUsageAllowancePercent holds the default value on creation for the "input_usage_allowance_percent" field.
+	DefaultInputUsageAllowancePercent int
+	// InputUsageAllowancePercentValidator is a validator for the "input_usage_allowance_percent" field. It is called by the builders before save.
+	InputUsageAllowancePercentValidator func(int) error
 	// DefaultQuota holds the default value on creation for the "quota" field.
 	DefaultQuota float64
 	// DefaultQuotaUsed holds the default value on creation for the "quota_used" field.
@@ -221,6 +233,16 @@ func ByStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByLastUsedAt orders the results by the last_used_at field.
 func ByLastUsedAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldLastUsedAt, opts...).ToFunc()
+}
+
+// ByInputUsageCorrectionEnabled orders the results by the input_usage_correction_enabled field.
+func ByInputUsageCorrectionEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInputUsageCorrectionEnabled, opts...).ToFunc()
+}
+
+// ByInputUsageAllowancePercent orders the results by the input_usage_allowance_percent field.
+func ByInputUsageAllowancePercent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldInputUsageAllowancePercent, opts...).ToFunc()
 }
 
 // ByQuota orders the results by the quota field.

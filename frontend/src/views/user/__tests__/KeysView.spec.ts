@@ -78,6 +78,9 @@ vi.mock('@/api', () => ({
   },
 }))
 
+const authState = vi.hoisted(() => ({ isAdmin: false }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => authState }))
+
 vi.mock('@/stores/app', () => ({
   useAppStore: () => ({
     showError,
@@ -269,6 +272,7 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
 
 describe('user KeysView column settings', () => {
   beforeEach(() => {
+    authState.isAdmin = false
     localStorage.clear()
 
     listKeys.mockReset()
@@ -296,6 +300,23 @@ describe('user KeysView column settings', () => {
     getAvailableGroups.mockResolvedValue([])
     getUserGroupRates.mockResolvedValue({})
     isCurrentStep.mockReturnValue(false)
+  })
+
+  it.each([false, true])('shows input usage controls only to administrators (%s)', async (isAdmin) => {
+    authState.isAdmin = isAdmin
+    const key = { ...createApiKey(), group_id: 1, input_usage_correction_enabled: true, input_usage_allowance_percent: 100 }
+    listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, pages: 1 })
+    updateKey.mockResolvedValue(key)
+    const wrapper = await mountView()
+    await getButtonByText(wrapper, 'common.edit').trigger('click')
+    const fields = wrapper.findComponent({ name: 'InputUsageCorrectionFields' })
+    expect(fields.exists()).toBe(isAdmin)
+    if (isAdmin) { expect(fields.props('allowance')).toBe(100); fields.vm.$emit('update:allowance', 40) }
+    await wrapper.get('#key-form').trigger('submit'); await flushPromises()
+    const payload = updateKey.mock.calls[0][1]
+    if (isAdmin) expect(payload).toMatchObject({ input_usage_correction_enabled: true, input_usage_allowance_percent: 40 })
+    else { expect(payload).not.toHaveProperty('input_usage_correction_enabled'); expect(payload).not.toHaveProperty('input_usage_allowance_percent') }
+    wrapper.unmount()
   })
 
   it('shows keys while cost aggregation is still pending', async () => {

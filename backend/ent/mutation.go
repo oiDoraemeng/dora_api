@@ -108,51 +108,54 @@ const (
 // APIKeyMutation represents an operation that mutates the APIKey nodes in the graph.
 type APIKeyMutation struct {
 	config
-	op                 Op
-	typ                string
-	id                 *int64
-	created_at         *time.Time
-	updated_at         *time.Time
-	deleted_at         *time.Time
-	key                *string
-	name               *string
-	status             *string
-	last_used_at       *time.Time
-	ip_whitelist       *[]string
-	appendip_whitelist []string
-	ip_blacklist       *[]string
-	appendip_blacklist []string
-	quota              *float64
-	addquota           *float64
-	quota_used         *float64
-	addquota_used      *float64
-	expires_at         *time.Time
-	rate_limit_5h      *float64
-	addrate_limit_5h   *float64
-	rate_limit_1d      *float64
-	addrate_limit_1d   *float64
-	rate_limit_7d      *float64
-	addrate_limit_7d   *float64
-	usage_5h           *float64
-	addusage_5h        *float64
-	usage_1d           *float64
-	addusage_1d        *float64
-	usage_7d           *float64
-	addusage_7d        *float64
-	window_5h_start    *time.Time
-	window_1d_start    *time.Time
-	window_7d_start    *time.Time
-	clearedFields      map[string]struct{}
-	user               *int64
-	cleareduser        bool
-	group              *int64
-	clearedgroup       bool
-	usage_logs         map[int64]struct{}
-	removedusage_logs  map[int64]struct{}
-	clearedusage_logs  bool
-	done               bool
-	oldValue           func(context.Context) (*APIKey, error)
-	predicates         []predicate.APIKey
+	op                               Op
+	typ                              string
+	id                               *int64
+	created_at                       *time.Time
+	updated_at                       *time.Time
+	deleted_at                       *time.Time
+	key                              *string
+	name                             *string
+	status                           *string
+	last_used_at                     *time.Time
+	ip_whitelist                     *[]string
+	appendip_whitelist               []string
+	ip_blacklist                     *[]string
+	appendip_blacklist               []string
+	input_usage_correction_enabled   *bool
+	input_usage_allowance_percent    *int
+	addinput_usage_allowance_percent *int
+	quota                            *float64
+	addquota                         *float64
+	quota_used                       *float64
+	addquota_used                    *float64
+	expires_at                       *time.Time
+	rate_limit_5h                    *float64
+	addrate_limit_5h                 *float64
+	rate_limit_1d                    *float64
+	addrate_limit_1d                 *float64
+	rate_limit_7d                    *float64
+	addrate_limit_7d                 *float64
+	usage_5h                         *float64
+	addusage_5h                      *float64
+	usage_1d                         *float64
+	addusage_1d                      *float64
+	usage_7d                         *float64
+	addusage_7d                      *float64
+	window_5h_start                  *time.Time
+	window_1d_start                  *time.Time
+	window_7d_start                  *time.Time
+	clearedFields                    map[string]struct{}
+	user                             *int64
+	cleareduser                      bool
+	group                            *int64
+	clearedgroup                     bool
+	usage_logs                       map[int64]struct{}
+	removedusage_logs                map[int64]struct{}
+	clearedusage_logs                bool
+	done                             bool
+	oldValue                         func(context.Context) (*APIKey, error)
+	predicates                       []predicate.APIKey
 }
 
 var _ ent.Mutation = (*APIKeyMutation)(nil)
@@ -744,6 +747,98 @@ func (m *APIKeyMutation) ResetIPBlacklist() {
 	m.ip_blacklist = nil
 	m.appendip_blacklist = nil
 	delete(m.clearedFields, apikey.FieldIPBlacklist)
+}
+
+// SetInputUsageCorrectionEnabled sets the "input_usage_correction_enabled" field.
+func (m *APIKeyMutation) SetInputUsageCorrectionEnabled(b bool) {
+	m.input_usage_correction_enabled = &b
+}
+
+// InputUsageCorrectionEnabled returns the value of the "input_usage_correction_enabled" field in the mutation.
+func (m *APIKeyMutation) InputUsageCorrectionEnabled() (r bool, exists bool) {
+	v := m.input_usage_correction_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInputUsageCorrectionEnabled returns the old "input_usage_correction_enabled" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldInputUsageCorrectionEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInputUsageCorrectionEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInputUsageCorrectionEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInputUsageCorrectionEnabled: %w", err)
+	}
+	return oldValue.InputUsageCorrectionEnabled, nil
+}
+
+// ResetInputUsageCorrectionEnabled resets all changes to the "input_usage_correction_enabled" field.
+func (m *APIKeyMutation) ResetInputUsageCorrectionEnabled() {
+	m.input_usage_correction_enabled = nil
+}
+
+// SetInputUsageAllowancePercent sets the "input_usage_allowance_percent" field.
+func (m *APIKeyMutation) SetInputUsageAllowancePercent(i int) {
+	m.input_usage_allowance_percent = &i
+	m.addinput_usage_allowance_percent = nil
+}
+
+// InputUsageAllowancePercent returns the value of the "input_usage_allowance_percent" field in the mutation.
+func (m *APIKeyMutation) InputUsageAllowancePercent() (r int, exists bool) {
+	v := m.input_usage_allowance_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldInputUsageAllowancePercent returns the old "input_usage_allowance_percent" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldInputUsageAllowancePercent(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldInputUsageAllowancePercent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldInputUsageAllowancePercent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldInputUsageAllowancePercent: %w", err)
+	}
+	return oldValue.InputUsageAllowancePercent, nil
+}
+
+// AddInputUsageAllowancePercent adds i to the "input_usage_allowance_percent" field.
+func (m *APIKeyMutation) AddInputUsageAllowancePercent(i int) {
+	if m.addinput_usage_allowance_percent != nil {
+		*m.addinput_usage_allowance_percent += i
+	} else {
+		m.addinput_usage_allowance_percent = &i
+	}
+}
+
+// AddedInputUsageAllowancePercent returns the value that was added to the "input_usage_allowance_percent" field in this mutation.
+func (m *APIKeyMutation) AddedInputUsageAllowancePercent() (r int, exists bool) {
+	v := m.addinput_usage_allowance_percent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetInputUsageAllowancePercent resets all changes to the "input_usage_allowance_percent" field.
+func (m *APIKeyMutation) ResetInputUsageAllowancePercent() {
+	m.input_usage_allowance_percent = nil
+	m.addinput_usage_allowance_percent = nil
 }
 
 // SetQuota sets the "quota" field.
@@ -1532,7 +1627,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 23)
+	fields := make([]string, 0, 25)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1565,6 +1660,12 @@ func (m *APIKeyMutation) Fields() []string {
 	}
 	if m.ip_blacklist != nil {
 		fields = append(fields, apikey.FieldIPBlacklist)
+	}
+	if m.input_usage_correction_enabled != nil {
+		fields = append(fields, apikey.FieldInputUsageCorrectionEnabled)
+	}
+	if m.input_usage_allowance_percent != nil {
+		fields = append(fields, apikey.FieldInputUsageAllowancePercent)
 	}
 	if m.quota != nil {
 		fields = append(fields, apikey.FieldQuota)
@@ -1632,6 +1733,10 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.IPWhitelist()
 	case apikey.FieldIPBlacklist:
 		return m.IPBlacklist()
+	case apikey.FieldInputUsageCorrectionEnabled:
+		return m.InputUsageCorrectionEnabled()
+	case apikey.FieldInputUsageAllowancePercent:
+		return m.InputUsageAllowancePercent()
 	case apikey.FieldQuota:
 		return m.Quota()
 	case apikey.FieldQuotaUsed:
@@ -1687,6 +1792,10 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldIPWhitelist(ctx)
 	case apikey.FieldIPBlacklist:
 		return m.OldIPBlacklist(ctx)
+	case apikey.FieldInputUsageCorrectionEnabled:
+		return m.OldInputUsageCorrectionEnabled(ctx)
+	case apikey.FieldInputUsageAllowancePercent:
+		return m.OldInputUsageAllowancePercent(ctx)
 	case apikey.FieldQuota:
 		return m.OldQuota(ctx)
 	case apikey.FieldQuotaUsed:
@@ -1797,6 +1906,20 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetIPBlacklist(v)
 		return nil
+	case apikey.FieldInputUsageCorrectionEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInputUsageCorrectionEnabled(v)
+		return nil
+	case apikey.FieldInputUsageAllowancePercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetInputUsageAllowancePercent(v)
+		return nil
 	case apikey.FieldQuota:
 		v, ok := value.(float64)
 		if !ok {
@@ -1889,6 +2012,9 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *APIKeyMutation) AddedFields() []string {
 	var fields []string
+	if m.addinput_usage_allowance_percent != nil {
+		fields = append(fields, apikey.FieldInputUsageAllowancePercent)
+	}
 	if m.addquota != nil {
 		fields = append(fields, apikey.FieldQuota)
 	}
@@ -1921,6 +2047,8 @@ func (m *APIKeyMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case apikey.FieldInputUsageAllowancePercent:
+		return m.AddedInputUsageAllowancePercent()
 	case apikey.FieldQuota:
 		return m.AddedQuota()
 	case apikey.FieldQuotaUsed:
@@ -1946,6 +2074,13 @@ func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *APIKeyMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case apikey.FieldInputUsageAllowancePercent:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddInputUsageAllowancePercent(v)
+		return nil
 	case apikey.FieldQuota:
 		v, ok := value.(float64)
 		if !ok {
@@ -2118,6 +2253,12 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldIPBlacklist:
 		m.ResetIPBlacklist()
+		return nil
+	case apikey.FieldInputUsageCorrectionEnabled:
+		m.ResetInputUsageCorrectionEnabled()
+		return nil
+	case apikey.FieldInputUsageAllowancePercent:
+		m.ResetInputUsageAllowancePercent()
 		return nil
 	case apikey.FieldQuota:
 		m.ResetQuota()

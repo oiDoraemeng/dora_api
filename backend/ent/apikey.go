@@ -42,6 +42,10 @@ type APIKey struct {
 	IPWhitelist []string `json:"ip_whitelist,omitempty"`
 	// Blocked IPs/CIDRs
 	IPBlacklist []string `json:"ip_blacklist,omitempty"`
+	// InputUsageCorrectionEnabled holds the value of the "input_usage_correction_enabled" field.
+	InputUsageCorrectionEnabled bool `json:"input_usage_correction_enabled,omitempty"`
+	// InputUsageAllowancePercent holds the value of the "input_usage_allowance_percent" field.
+	InputUsageAllowancePercent int `json:"input_usage_allowance_percent,omitempty"`
 	// Quota limit in USD for this API key (0 = unlimited)
 	Quota float64 `json:"quota,omitempty"`
 	// Used quota amount in USD
@@ -123,9 +127,11 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case apikey.FieldIPWhitelist, apikey.FieldIPBlacklist:
 			values[i] = new([]byte)
+		case apikey.FieldInputUsageCorrectionEnabled:
+			values[i] = new(sql.NullBool)
 		case apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d:
 			values[i] = new(sql.NullFloat64)
-		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID:
+		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldInputUsageAllowancePercent:
 			values[i] = new(sql.NullInt64)
 		case apikey.FieldKey, apikey.FieldName, apikey.FieldStatus:
 			values[i] = new(sql.NullString)
@@ -224,6 +230,18 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.IPBlacklist); err != nil {
 					return fmt.Errorf("unmarshal field ip_blacklist: %w", err)
 				}
+			}
+		case apikey.FieldInputUsageCorrectionEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field input_usage_correction_enabled", values[i])
+			} else if value.Valid {
+				_m.InputUsageCorrectionEnabled = value.Bool
+			}
+		case apikey.FieldInputUsageAllowancePercent:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field input_usage_allowance_percent", values[i])
+			} else if value.Valid {
+				_m.InputUsageAllowancePercent = int(value.Int64)
 			}
 		case apikey.FieldQuota:
 			if value, ok := values[i].(*sql.NullFloat64); !ok {
@@ -390,6 +408,12 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("ip_blacklist=")
 	builder.WriteString(fmt.Sprintf("%v", _m.IPBlacklist))
+	builder.WriteString(", ")
+	builder.WriteString("input_usage_correction_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.InputUsageCorrectionEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("input_usage_allowance_percent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.InputUsageAllowancePercent))
 	builder.WriteString(", ")
 	builder.WriteString("quota=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Quota))

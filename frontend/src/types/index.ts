@@ -746,6 +746,8 @@ export interface CompositeRouteDecision {
 }
 
 export interface ApiKey {
+  input_usage_correction_enabled?: boolean
+  input_usage_allowance_percent?: number
   id: number
   user_id: number
   key: string
@@ -778,6 +780,8 @@ export interface ApiKey {
 }
 
 export interface CreateApiKeyRequest {
+  input_usage_correction_enabled?: boolean
+  input_usage_allowance_percent?: number
   name: string
   group_id?: number | null
   custom_key?: string // Optional custom API Key
@@ -791,6 +795,8 @@ export interface CreateApiKeyRequest {
 }
 
 export interface UpdateApiKeyRequest {
+  input_usage_correction_enabled?: boolean
+  input_usage_allowance_percent?: number
   name?: string
   group_id?: number | null
   status?: 'active' | 'inactive'

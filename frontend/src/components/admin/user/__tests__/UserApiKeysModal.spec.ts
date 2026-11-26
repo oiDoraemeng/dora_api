@@ -3,15 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UserApiKeysModal from '../UserApiKeysModal.vue'
 import type { AdminUser } from '@/types'
 
-const { getKeys } = vi.hoisted(() => ({ getKeys: vi.fn() }))
+const { getKeys, updateInputUsage } = vi.hoisted(() => ({ getKeys: vi.fn(), updateInputUsage: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: {
   users: { getUserApiKeys: getKeys }, groups: { getAll: vi.fn().mockResolvedValue([]) },
+  apiKeys: { updateInputUsage },
 } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
 vi.mock('@/utils/format', () => ({ formatDateTime: (value: string) => value }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 enableAutoUnmount(afterEach)
-beforeEach(() => { getKeys.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
+beforeEach(() => { getKeys.mockReset(); updateInputUsage.mockReset(); vi.spyOn(console, 'error').mockImplementation(() => {}) })
 afterEach(() => vi.restoreAllMocks())
 function deferred() {
   let resolve!: (value: unknown) => void
@@ -38,6 +39,19 @@ async function switchUser(wrapper: Awaited<ReturnType<typeof open>>) {
 }
 
 describe('user API key loading', () => {
+  it('saves the selected key policy with a default allowance of 100 percent', async () => {
+    getKeys.mockResolvedValueOnce(keys(1, 'configured-key'))
+    updateInputUsage.mockResolvedValueOnce({ api_key: { ...keys(1, 'configured-key').items[0], input_usage_correction_enabled: true, input_usage_allowance_percent: 100 } })
+    const wrapper = await open(); await flushPromises()
+    const fields = wrapper.findComponent({ name: 'InputUsageCorrectionFields' })
+    expect(fields.props('enabled')).toBe(false)
+    expect(fields.props('allowance')).toBe(100)
+    fields.vm.$emit('update:enabled', true)
+    await wrapper.findAll('button').find(button => button.text() === 'common.save')!.trigger('click')
+    await flushPromises()
+    expect(updateInputUsage).toHaveBeenCalledWith(1, true, 100)
+    expect(fields.props('enabled')).toBe(true)
+  })
   it('does not display the previous user keys when the next load fails', async () => {
     getKeys.mockResolvedValueOnce(keys(1, 'first-user-key')).mockRejectedValueOnce(new Error('unavailable'))
     const wrapper = await open(); await flushPromises()
