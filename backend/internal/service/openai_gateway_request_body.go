@@ -1576,6 +1576,11 @@ func normalizeOpenAIResponsesCompatibilityBodyWithOptions(body []byte, account *
 			changed = true
 		}
 	}
+	if next, err := normalizeGatewayJSONCompatibility(normalized, true); err != nil {
+		return body, false, err
+	} else if !bytes.Equal(next, normalized) {
+		normalized, changed = next, true
+	}
 	// Keep this last: earlier compatibility passes may filter or rebuild input.
 	// Remote compaction v2 requires one trigger as the final input item.
 	if triggerBody, triggerChanged, err := NormalizeCompactionTriggerInputOrder(normalized); err != nil {

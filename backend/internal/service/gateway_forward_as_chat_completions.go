@@ -35,13 +35,8 @@ func (s *GatewayService) ForwardAsChatCompletions(
 ) (*ForwardResult, error) {
 	startTime := time.Now()
 
-	// 1. Parse Chat Completions request
-	var ccReq apicompat.ChatCompletionsRequest
-	if err := json.Unmarshal(body, &ccReq); err != nil {
-		return nil, fmt.Errorf("parse chat completions request: %w", err)
-	}
-	originalModel := ccReq.Model
-	clientStream := ccReq.Stream
+	// Resolve and clean removed fields before typed protocol conversion.
+	originalModel := gjson.GetBytes(body, "model").String()
 
 	// 2. Resolve the upstream model before conversion and validation.
 	mappedModel := originalModel
@@ -59,18 +54,18 @@ func (s *GatewayService) ForwardAsChatCompletions(
 			mappedModel = normalized
 		}
 	}
-	validationBody, adapted := adaptClaude55Request(body, mappedModel)
+	validationBody, _ := adaptClaude55Request(body, mappedModel)
+	validationBody = normalizeClaudeSamplingCompatibility(validationBody, mappedModel, gatewayAnthropicAPIVersion(c, account, !account.IsOAuth()))
 	if err := validateClaude55Request(validationBody, mappedModel); err != nil {
 		MarkClientErrorForRewrite(c)
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	if adapted {
-		ccReq = apicompat.ChatCompletionsRequest{}
-		if err := json.Unmarshal(validationBody, &ccReq); err != nil {
-			return nil, fmt.Errorf("parse adapted chat completions request: %w", err)
-		}
+	var ccReq apicompat.ChatCompletionsRequest
+	if err := json.Unmarshal(validationBody, &ccReq); err != nil {
+		return nil, fmt.Errorf("parse chat completions request: %w", err)
 	}
+	clientStream := ccReq.Stream
 	responsesReq, err := chatCompletionsToResponses(s.cfg, &ccReq)
 	if err != nil {
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
@@ -164,6 +159,18 @@ func (s *GatewayService) ForwardAsChatCompletions(
 
 		upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 		upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
+		upstreamDetail := ""
+		if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
+			limit := s.cfg.Gateway.LogUpstreamErrorBodyMaxBytes
+			if limit <= 0 {
+				limit = 2048
+			}
+			upstreamDetail = truncateString(string(respBody), limit)
+		}
+		setOpsUpstreamError(c, resp.StatusCode, upstreamMsg, upstreamDetail)
+		if failure := s.parameterCapabilityHTTPFailover(c, account, resp); failure != nil {
+			return nil, failure
+		}
 
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			appendOpsUpstreamError(c, OpsUpstreamErrorEvent{

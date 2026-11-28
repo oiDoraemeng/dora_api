@@ -51,13 +51,8 @@ func (s *GatewayService) ForwardAsResponses(
 		return nil, fmt.Errorf("adapt responses client tools: %w", err)
 	}
 
-	// 2. Parse Responses request
-	var responsesReq apicompat.ResponsesRequest
-	if err := json.Unmarshal(adaptedBody, &responsesReq); err != nil {
-		return nil, fmt.Errorf("parse responses request: %w", err)
-	}
-	originalModel := responsesReq.Model
-	clientStream := responsesReq.Stream
+	// Resolve and clean removed fields before typed protocol conversion.
+	originalModel := gjson.GetBytes(adaptedBody, "model").String()
 
 	// 3. Convert Responses → Anthropic
 	// Resolve the final upstream model before model-specific conversion.
@@ -76,18 +71,18 @@ func (s *GatewayService) ForwardAsResponses(
 			mappedModel = normalized
 		}
 	}
-	validationBody, adapted := adaptClaude55Request(adaptedBody, mappedModel)
+	validationBody, _ := adaptClaude55Request(adaptedBody, mappedModel)
+	validationBody = normalizeClaudeSamplingCompatibility(validationBody, mappedModel, gatewayAnthropicAPIVersion(c, account, !account.IsOAuth()))
 	if err := validateClaude55Request(validationBody, mappedModel); err != nil {
 		MarkClientErrorForRewrite(c)
 		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	if adapted {
-		responsesReq = apicompat.ResponsesRequest{}
-		if err := json.Unmarshal(validationBody, &responsesReq); err != nil {
-			return nil, fmt.Errorf("parse adapted responses request: %w", err)
-		}
+	var responsesReq apicompat.ResponsesRequest
+	if err := json.Unmarshal(validationBody, &responsesReq); err != nil {
+		return nil, fmt.Errorf("parse responses request: %w", err)
 	}
+	clientStream := responsesReq.Stream
 	responsesReq.Model = mappedModel
 	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(&responsesReq)
 	if err != nil {

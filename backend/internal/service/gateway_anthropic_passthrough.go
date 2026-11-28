@@ -184,6 +184,9 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if failure := s.parameterCapabilityHTTPFailover(c, account, resp); failure != nil {
+		return nil, failure
+	}
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			respBody, _ := s.readUpstreamErrorBody(resp)
@@ -310,6 +313,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 ) (*http.Request, []byte, error) {
 	body = stripDeferredToolCacheControl(body)
 	body = prepareClaudeCodeAPIKeyCompatibilityBody(c, account, body)
+	body = normalizeClaudeSamplingCompatibility(body, gjson.GetBytes(body, "model").String(), gatewayAnthropicAPIVersion(c, account, true))
 	targetURL := claudeAPIURL
 	baseURL := getAnthropicGatewayBaseURL(account)
 	if baseURL != "" {

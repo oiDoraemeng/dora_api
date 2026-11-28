@@ -43,32 +43,34 @@ func (s *OpenAIGatewayService) forwardChatCompletionsViaNativeAnthropic(
 ) (*OpenAIForwardResult, error) {
 	startTime := time.Now()
 
-	// 1. Parse Chat Completions request
-	var ccReq apicompat.ChatCompletionsRequest
-	if err := json.Unmarshal(body, &ccReq); err != nil {
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
-		return nil, fmt.Errorf("parse chat completions request: %w", err)
-	}
-	originalModel := ccReq.Model
+	// Resolve and clean removed fields before typed protocol conversion.
+	originalModel := gjson.GetBytes(body, "model").String()
 	if strings.TrimSpace(originalModel) == "" {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return nil, fmt.Errorf("missing model in request")
 	}
-	clientStream := ccReq.Stream
 
 	// 2. Convert CC → Responses → Anthropic (chained conversion)
+	// Resolve the mapped model before choosing its thinking/tool protocol.
+	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
+	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
+	validationBody, _ := adaptClaude55Request(body, upstreamModel)
+	validationBody = normalizeClaudeSamplingCompatibility(validationBody, upstreamModel, gatewayAnthropicAPIVersion(c, account, true))
+	if err := validateClaude55Request(validationBody, upstreamModel); err != nil {
+		MarkClientErrorForRewrite(c)
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return nil, err
+	}
+	var ccReq apicompat.ChatCompletionsRequest
+	if err := json.Unmarshal(validationBody, &ccReq); err != nil {
+		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return nil, fmt.Errorf("parse chat completions request: %w", err)
+	}
+	clientStream := ccReq.Stream
 	responsesReq, err := chatCompletionsToResponses(s.cfg, &ccReq)
 	if err != nil {
 		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to convert request")
 		return nil, fmt.Errorf("convert chat completions to responses: %w", err)
-	}
-	// Resolve the mapped model before choosing its thinking/tool protocol.
-	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
-	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
-	if err := validateClaude55Request(body, upstreamModel); err != nil {
-		MarkClientErrorForRewrite(c)
-		writeChatCompletionsError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, err
 	}
 	responsesReq.Model = upstreamModel
 	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(responsesReq)

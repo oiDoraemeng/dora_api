@@ -1817,9 +1817,6 @@ func TestSonnet55RejectsUnsupportedParametersBeforeMimicry(t *testing.T) {
 	fields := []string{
 		`"tool_choice":{"type":"any"}`,
 		`"tool_choice":{"type":"tool","name":"lookup"}`,
-		`"temperature":"0.7"`,
-		`"top_p":"0.5"`,
-		`"top_k":"1"`,
 	}
 	for _, field := range fields {
 		for _, typ := range []string{AccountTypeOAuth, AccountTypeAPIKey, AccountTypeBedrock, AccountTypeServiceAccount} {

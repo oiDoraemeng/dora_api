@@ -1111,6 +1111,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			_ = resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 
+			captureGatewayValidationFailure(c, account, resp, respBody)
 			upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamCode := extractUpstreamErrorCode(respBody)
@@ -1129,7 +1130,15 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 					strings.Contains(upstreamMsg, "The encrypted content") &&
 					strings.Contains(upstreamMsg, "could not be verified") &&
 					strings.Contains(upstreamMsg, "could not be decrypted or parsed"))
-			if !httpInvalidEncryptedContentRetryTried && resp.StatusCode == http.StatusBadRequest && invalidEncryptedContentError {
+			if encryptedPayload, invalid := openAIEncryptedStateErrorBody(resp.StatusCode, respBody); invalid {
+				invalidEncryptedContentError = true
+				if upstreamMsg == "" {
+					upstreamMsg = sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(encryptedPayload))
+				}
+			}
+			if !httpInvalidEncryptedContentRetryTried &&
+				(resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusBadGateway) &&
+				invalidEncryptedContentError && !strings.Contains(strings.ToLower(upstreamMsg), "encrypted function output") {
 				decoded, decodeErr := ensureReqBody()
 				if decodeErr != nil {
 					return nil, decodeErr
@@ -1385,6 +1394,11 @@ func shouldForwardOpenAIResponsesViaRawChatCompletions(account *Account) bool {
 }
 
 func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Context, account *Account, body []byte, token string, isStream bool, promptCacheKey string, isCodexCLI bool) (*http.Request, error) {
+	compatibleBody, compatibilityErr := normalizeGatewayJSONCompatibility(body, true)
+	if compatibilityErr != nil {
+		return nil, compatibilityErr
+	}
+	body = compatibleBody
 	// Determine target URL based on account type
 	var targetURL string
 	switch account.Type {

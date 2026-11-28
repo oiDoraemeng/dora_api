@@ -779,6 +779,9 @@ func stripOpenAILegacyResponsesBeta(headers http.Header) {
 }
 
 func shouldFailoverOpenAIPassthroughResponse(account *Account, statusCode int, responseBody []byte) bool {
+	if _, invalid := openAIEncryptedStateErrorBody(statusCode, responseBody); invalid {
+		return false
+	}
 	if isOpenAIAccountContentPolicyRejection(account, statusCode, responseBody) {
 		return false
 	}
@@ -947,8 +950,12 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	requestBody []byte,
 	responseBody []byte,
 ) error {
-	MarkResponseCommitted(c)
 	body := s.redactAgentIdentitySensitiveBody(ctx, account, responseBody)
+	captureGatewayValidationFailure(c, account, resp, body)
+	if err, handled := writeOpenAIEncryptedStateError(c, account, resp.StatusCode, resp.Header, body, nil, true); handled {
+		return err
+	}
+	MarkResponseCommitted(c)
 
 	// cyber_policy 仍按原始 body 打内部标记，供 handler 事后写风控/邮件；面向客户端的
 	// 错误体在下方统一重建。cyber 是上游网络安全策略拦截，不冷却账号，
@@ -1572,6 +1579,9 @@ func applyOpenAIStreamFailedErrorPassthroughRule(
 }
 
 func openAIStreamFailedEventShouldFailover(payload []byte, message string) bool {
+	if _, invalid := openAIEncryptedStateErrorBody(http.StatusOK, payload); invalid {
+		return false
+	}
 	if hit, _, _ := detectOpenAICyberPolicy(payload); hit {
 		return false
 	}
@@ -1624,6 +1634,9 @@ func openAIStreamFailedEventShouldFailover(payload []byte, message string) bool 
 }
 
 func openAIStreamErrorEventShouldFailover(payload []byte, message string) bool {
+	if _, invalid := openAIEncryptedStateErrorBody(http.StatusOK, payload); invalid {
+		return false
+	}
 	if hit, _, _ := detectOpenAICyberPolicy(payload); hit {
 		return false
 	}
@@ -2405,6 +2418,9 @@ func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c
 	bodyText := string(body)
 	terminalType, terminalPayload, terminalOK := extractOpenAISSETerminalEvent(bodyText)
 	if terminalOK && (terminalType == "response.failed" || terminalType == "error") {
+		if err, handled := writeOpenAIEncryptedStateError(c, account, resp.StatusCode, resp.Header, terminalPayload, nil, true); handled {
+			return nil, err
+		}
 		msg := extractOpenAISSEErrorMessage(terminalPayload)
 		if msg == "" {
 			msg = "Upstream compact response failed"

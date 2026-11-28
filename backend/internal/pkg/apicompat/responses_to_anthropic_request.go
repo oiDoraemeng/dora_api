@@ -660,21 +660,22 @@ func fromResponsesCallIDToAnthropic(id string) string {
 
 // dataURIToAnthropicImageSource parses a data URI into an AnthropicImageSource.
 func dataURIToAnthropicImageSource(dataURI string) *AnthropicImageSource {
-	if !strings.HasPrefix(dataURI, "data:") {
+	dataURI = NormalizeMediaDataURI(dataURI)
+	if len(dataURI) < 5 || !strings.EqualFold(dataURI[:5], "data:") {
 		return nil
 	}
 	// Format: data:<media_type>;base64,<data>
-	rest := strings.TrimPrefix(dataURI, "data:")
+	rest := dataURI[5:]
 	semicolonIdx := strings.Index(rest, ";")
 	if semicolonIdx < 0 {
 		return nil
 	}
 	mediaType := rest[:semicolonIdx]
 	rest = rest[semicolonIdx+1:]
-	if !strings.HasPrefix(rest, "base64,") {
+	if len(rest) < len("base64,") || !strings.EqualFold(rest[:len("base64,")], "base64,") {
 		return nil
 	}
-	data := strings.TrimPrefix(rest, "base64,")
+	data := rest[len("base64,"):]
 	return &AnthropicImageSource{
 		Type:      "base64",
 		MediaType: mediaType,
@@ -685,6 +686,9 @@ func dataURIToAnthropicImageSource(dataURI string) *AnthropicImageSource {
 // dataURIToAnthropicFileSource parses a data URI into a document source.
 // file_id-only parts are not convertible here and stay dropped.
 func dataURIToAnthropicFileSource(fileData string) *AnthropicImageSource {
+	if strings.HasPrefix(fileData, "JVBERi0") {
+		fileData = Base64DataURI(fileData, "application/pdf")
+	}
 	return dataURIToAnthropicImageSource(fileData)
 }
 

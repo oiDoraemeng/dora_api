@@ -57,6 +57,21 @@ func IsHaiku55(model string) bool {
 	return normalizeEffortModelID(model) == "claude-haiku-5-5"
 }
 
+// UsesDefaultSampling identifies the models documented as rejecting custom
+// sampling even on the legacy API version. Keep this explicit: an unknown
+// provider alias must not lose parameters based on a guessed model family.
+// https://platform.claude.com/docs/en/build-with-claude/thinking#sampling-parameters
+func UsesDefaultSampling(model string) bool {
+	switch normalizeEffortModelID(model) {
+	case "claude-opus-4-7", "claude-opus-4-8", "claude-opus-5", "claude-opus-5-5",
+		"claude-sonnet-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+		"claude-mythos-preview", "claude-mythos-5", "claude-mythos-5-1", "claude-mythos-5-2",
+		"claude-fable-5", "claude-fable-5-1", "claude-fable-5-2":
+		return true
+	}
+	return false
+}
+
 func normalizeEffortModelID(model string) string {
 	id := strings.ToLower(strings.TrimSpace(model))
 	id = strings.TrimPrefix(id, "models/")

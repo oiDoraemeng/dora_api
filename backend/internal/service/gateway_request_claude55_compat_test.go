@@ -104,10 +104,8 @@ func TestClaude55DirectAndMappedForwardCompatibility(t *testing.T) {
 						require.NotNil(t, upstream.lastReq)
 						require.Equal(t, target, gjson.GetBytes(upstream.lastBody, "model").String())
 						require.Equal(t, original, string(parsed.Body.Bytes()))
-						if target != "claude-opus-5-5" {
-							require.False(t, gjson.GetBytes(upstream.lastBody, "temperature").Exists())
-							require.False(t, gjson.GetBytes(upstream.lastBody, "top_p").Exists())
-						}
+						require.False(t, gjson.GetBytes(upstream.lastBody, "temperature").Exists())
+						require.False(t, gjson.GetBytes(upstream.lastBody, "top_p").Exists())
 						// Native Messages is rewritten at the shared handler writer;
 						// the two protocol bridges also preserve the name here.
 						if endpoint == "chat/completions" || endpoint == "responses" {
