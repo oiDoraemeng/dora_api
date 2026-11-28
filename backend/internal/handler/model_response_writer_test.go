@@ -24,6 +24,38 @@ type requestedModelTestUpstream struct {
 	upstreamModel string
 }
 
+func TestRoutingClassificationSurvivesGatewayJSONAndStartedSSE(t *testing.T) {
+	for _, stream := range []bool{false, true} {
+		t.Run(fmt.Sprintf("stream=%v", stream), func(t *testing.T) {
+			router := gin.New()
+			router.Use(InboundEndpointMiddleware())
+			router.POST("/v1/chat/completions", func(c *gin.Context) {
+				if stream {
+					c.Header("Content-Type", "text/event-stream")
+					c.Writer.Write([]byte(": ping\n\n"))
+					c.Writer.Flush()
+				}
+				service.SetUpstreamRoutingErrorCode(c, 502, []byte(`{"error":{"code":"smart_route_stream_commit_failure","message":"private-provider-detail"}}`))
+				service.SetOpsUpstreamError(c, 502, "private-provider-detail", "")
+				if stream {
+					c.Writer.Write([]byte("event: error\ndata: {\"error\":{\"type\":\"invalid_request_error\",\"message\":\"private-provider-detail\"}}\n\n"))
+				} else {
+					c.JSON(403, gin.H{"error": gin.H{"type": "invalid_request_error", "message": "private-provider-detail"}})
+				}
+			})
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/chat/completions", nil))
+			require.Contains(t, rec.Body.String(), `"code":"upstream_stream_incomplete"`)
+			require.NotContains(t, rec.Body.String(), "private-provider-detail")
+			if stream {
+				require.Equal(t, 200, rec.Code)
+			} else {
+				require.Equal(t, 403, rec.Code)
+			}
+		})
+	}
+}
+
 func TestRequestedModelResponsePrefersCompositePublicModelAcrossFamilies(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tc := range []struct {

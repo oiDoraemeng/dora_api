@@ -14,6 +14,25 @@ import (
 
 const Message = "stream disconnected before completion: Upstream request failed"
 
+// RewriteWithCode retains a fixed operational classification when the upstream
+// protocol adapter had to replace the provider's error envelope.
+func RewriteWithCode(payload []byte, code string) []byte {
+	switch code {
+	case "content_policy_rejection", "upstream_stream_incomplete":
+		root := gjson.ParseBytes(payload)
+		if gjson.ValidBytes(payload) && root.IsObject() && isErrorPayload(root) {
+			for _, path := range []string{"error", "response.error", "response.response.error"} {
+				if value := root.Get(path); value.IsObject() && strings.TrimSpace(value.Get("code").String()) == "" {
+					if updated, err := sjson.SetBytes(payload, path+".code", code); err == nil {
+						payload = updated
+					}
+				}
+			}
+		}
+	}
+	return Rewrite(payload)
+}
+
 // Rewrite replaces only error-message fields in a JSON protocol payload.
 func Rewrite(payload []byte) []byte {
 	if !gjson.ValidBytes(payload) {
@@ -93,6 +112,14 @@ func isErrorPayload(root gjson.Result) bool {
 
 // RewriteSSE rewrites JSON data in one complete SSE event.
 func RewriteSSE(event []byte) []byte {
+	return rewriteSSE(event, Rewrite)
+}
+
+func RewriteSSEWithCode(event []byte, code string) []byte {
+	return rewriteSSE(event, func(payload []byte) []byte { return RewriteWithCode(payload, code) })
+}
+
+func rewriteSSE(event []byte, rewrite func([]byte) []byte) []byte {
 	lines := bytes.SplitAfter(event, []byte{'\n'})
 	var data [][]byte
 	first := -1
@@ -110,7 +137,7 @@ func RewriteSSE(event []byte) []byte {
 		return event
 	}
 	payload := bytes.Join(data, []byte{'\n'})
-	updated := Rewrite(payload)
+	updated := rewrite(payload)
 	if bytes.Equal(payload, updated) {
 		return event
 	}

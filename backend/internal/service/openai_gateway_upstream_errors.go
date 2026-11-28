@@ -605,6 +605,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		return nil, err
 	}
 	if isOpenAIAccountContentPolicyRejection(account, resp.StatusCode, body) {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 		setOpsUpstreamError(c, resp.StatusCode, message, truncateString(string(body), 2048))
 		writeOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -709,6 +710,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		"upstream_error",
 		"Upstream request failed",
 	); matched {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		MarkResponseCommitted(c)
 		c.JSON(status, gin.H{
 			"error": gin.H{
@@ -872,6 +874,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		return nil, err
 	}
 	if isOpenAIAccountContentPolicyRejection(account, resp.StatusCode, body) {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 		if message == "" {
 			message = "Request blocked by upstream content policy"
@@ -934,6 +937,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		c, account.Platform, resp.StatusCode, body,
 		http.StatusBadGateway, "api_error", "Upstream request failed",
 	); matched {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		MarkResponseCommitted(c)
 		writeError(c, status, errType, errMsg)
 		if upstreamMsg == "" {
