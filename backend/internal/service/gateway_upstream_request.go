@@ -50,6 +50,7 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 	if err := checkAnthropicMessagesCredential(account); err != nil {
 		return nil, nil, err
 	}
+	body = normalizeAnthropicToolIDs(account, body)
 	body = stripDeferredToolCacheControl(body)
 	body = prepareClaudeCodeAPIKeyCompatibilityBody(c, account, body)
 	if account.Platform == PlatformAnthropic && account.Type == AccountTypeServiceAccount {

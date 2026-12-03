@@ -412,6 +412,9 @@ func responsesFunctionOutputToAnthropicContent(item ResponsesInputItem) json.Raw
 // passes through in place. This mirrors normalizeChatMessages on the
 // Responses→Chat path.
 func normalizeAnthropicToolPairing(messages []AnthropicMessage) []AnthropicMessage {
+	// Separate sequential uses of the same client call ID before indexing results;
+	// otherwise the last result overwrites earlier turns and is replayed twice.
+	messages, _ = normalizeAnthropicToolMessageIDs(messages)
 	// Index every tool_result block by its tool_use id (last wins on dup).
 	results := make(map[string]AnthropicContentBlock)
 	for _, m := range messages {

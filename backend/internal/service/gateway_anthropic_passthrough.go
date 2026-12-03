@@ -308,6 +308,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	body []byte,
 	token string,
 ) (*http.Request, []byte, error) {
+	body = normalizeAnthropicToolIDs(account, body)
 	body = stripDeferredToolCacheControl(body)
 	body = prepareClaudeCodeAPIKeyCompatibilityBody(c, account, body)
 	targetURL := claudeAPIURL
