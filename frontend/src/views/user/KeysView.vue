@@ -177,7 +177,8 @@
                 <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{
                   t('keys.noGroup')
                 }}</span>
-                <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('keys.selectGroup') }}</span>
+                <span v-if="row.group_ids?.length > 1" class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">+{{ row.group_ids.length - 1 }}</span>
+                <span v-else class="text-xs text-gray-500 dark:text-gray-400">{{ t('keys.selectGroup') }}</span>
                 <svg
                   class="h-3.5 w-3.5 text-gray-400 opacity-60 transition-opacity group-hover/dropdown:opacity-100"
                   fill="none"
@@ -213,25 +214,27 @@
               <div class="flex items-center gap-1.5">
                 <span class="text-gray-500 dark:text-gray-400">{{ t('keys.today') }}:</span>
                 <span
-                  v-if="usageLoading && !usageStats[row.id]"
+                  v-if="usageLoading"
                   data-test="usage-pending"
                   class="inline-block h-3 w-14 animate-pulse rounded bg-gray-200 dark:bg-dark-600"
                 />
-                <span v-else class="font-medium text-gray-900 dark:text-white">
-                  ${{ (usageStats[row.id]?.today_actual_cost ?? 0).toFixed(4) }}
+                <span v-else-if="usageStats[row.id]" class="font-medium text-gray-900 dark:text-white">
+                  ${{ usageStats[row.id].today_actual_cost.toFixed(4) }}
                 </span>
-                </span>
+                <span v-else data-test="usage-unavailable" :title="t('usage.statsUnavailable')">—</span>
+
               </div>
               <div class="mt-0.5 flex items-center gap-1.5">
                 <span class="text-gray-500 dark:text-gray-400">{{ t('keys.total') }}:</span>
                 <span
-                  v-if="usageLoading && !usageStats[row.id]"
+                  v-if="usageLoading"
                   class="inline-block h-3 w-14 animate-pulse rounded bg-gray-200 dark:bg-dark-600"
                 />
-                <span v-else class="font-medium text-gray-900 dark:text-white">
-                  ${{ (usageStats[row.id]?.total_actual_cost ?? 0).toFixed(4) }}
+                <span v-else-if="usageStats[row.id]" class="font-medium text-gray-900 dark:text-white">
+                  ${{ usageStats[row.id].total_actual_cost.toFixed(4) }}
                 </span>
-                </span>
+                <span v-else data-test="usage-unavailable" :title="t('usage.statsUnavailable')">—</span>
+
               </div>
               <!-- Quota progress (if quota is set) -->
               <div v-if="row.quota > 0" class="mt-1.5">
@@ -544,52 +547,53 @@
           </p>
         </fieldset>
 
-        <div>
-          <label class="input-label" for="key-form-group">{{ t('keys.groupLabel') }}</label>
-          <Select
-            :key="showEditModal ? 'edit' : createProvider"
-            id="key-form-group"
-            :aria-label="t('keys.groupLabel')"
-            v-model="formData.group_id"
-            :options="formGroupOptions"
-            :placeholder="t('keys.selectGroup')"
-            :empty-text="t('common.noGroupsAvailable')"
-            :searchable="true"
-            :search-placeholder="t('keys.searchGroup')"
-            data-tour="key-form-group"
-          >
-            <template #selected="{ option }">
-              <GroupBadge
-                v-if="option"
-                :name="(option as unknown as GroupOption).label"
-                :platform="(option as unknown as GroupOption).platform"
-                :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                :rate-multiplier="(option as unknown as GroupOption).rate"
-                :user-rate-multiplier="(option as unknown as GroupOption).userRate"
-                :peak-rate-enabled="(option as unknown as GroupOption).peakRateEnabled"
-                :peak-start="(option as unknown as GroupOption).peakStart"
-                :peak-end="(option as unknown as GroupOption).peakEnd"
-                :peak-rate-multiplier="(option as unknown as GroupOption).peakRateMultiplier"
+        <fieldset data-tour="key-form-group">
+          <legend class="input-label">{{ t('keys.groupLabel') }}</legend>
+          <p class="mb-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('keys.aggregateGroupHint') }}</p>
+          <div v-if="formData.group_ids.length" class="mb-3 flex flex-wrap gap-2">
+            <button v-for="id in formData.group_ids" :key="id" type="button" class="flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-xs text-primary-700 dark:bg-primary-900/30 dark:text-primary-300" @click="formData.group_ids = formData.group_ids.filter((value) => value !== id); syncPrimaryGroup()">
+              {{ groupOptions.find((group) => group.value === id)?.label || id }}
+              <Icon name="x" size="xs" />
+            </button>
+          </div>
+          <div class="grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-2 dark:border-dark-600 dark:bg-dark-900/50">
+            <label
+              v-for="option in formGroupOptions"
+              :key="option.value"
+              class="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent bg-white p-3 transition-colors hover:border-primary-300 dark:bg-dark-800 dark:hover:border-primary-700"
+              :class="formData.group_ids.includes(option.value) ? 'border-primary-500 bg-primary-50/70 dark:border-primary-500 dark:bg-primary-500/10' : ''"
+            >
+              <input
+                v-model="formData.group_ids"
+                type="checkbox"
+                :value="option.value"
+                class="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                @change="syncPrimaryGroup"
               />
-              <span v-else class="text-gray-400">{{ t('keys.selectGroup') }}</span>
-            </template>
-            <template #option="{ option, selected }">
-              <GroupOptionItem
-                :name="(option as unknown as GroupOption).label"
-                :platform="(option as unknown as GroupOption).platform"
-                :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                :rate-multiplier="(option as unknown as GroupOption).rate"
-                :user-rate-multiplier="(option as unknown as GroupOption).userRate"
-                :peak-rate-enabled="(option as unknown as GroupOption).peakRateEnabled"
-                :peak-start="(option as unknown as GroupOption).peakStart"
-                :peak-end="(option as unknown as GroupOption).peakEnd"
-                :peak-rate-multiplier="(option as unknown as GroupOption).peakRateMultiplier"
-                :description="(option as unknown as GroupOption).description"
-                :selected="selected"
-              />
-            </template>
-          </Select>
-        </div>
+              <span class="min-w-0 flex-1">
+                <GroupOptionItem
+                  :name="option.label"
+                  :platform="option.platform"
+                  :subscription-type="option.subscriptionType"
+                  :rate-multiplier="option.rate"
+                  :user-rate-multiplier="option.userRate"
+                  :peak-rate-enabled="option.peakRateEnabled"
+                  :peak-start="option.peakStart"
+                  :peak-end="option.peakEnd"
+                  :peak-rate-multiplier="option.peakRateMultiplier"
+                  :description="option.description"
+                  :selected="formData.group_ids.includes(option.value)"
+                />
+              </span>
+            </label>
+            <p v-if="formGroupOptions.length === 0" class="px-2 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+              {{ t('common.noGroupsAvailable') }}
+            </p>
+          </div>
+          <p v-if="formData.group_ids.length > 1" class="mt-2 text-xs text-primary-600 dark:text-primary-400">
+            {{ t('keys.aggregateGroupCount', { count: formData.group_ids.length }) }}
+          </p>
+        </fieldset>
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
@@ -1092,44 +1096,35 @@
       @close="closeUseKeyModal"
     />
 
-    <!-- CCS Client Selection Dialog for Antigravity -->
+    <!-- CC Switch import options -->
     <BaseDialog
-      :show="showCcsClientSelect"
-      :title="t('keys.ccsClientSelect.title')"
+      :show="pendingCcsRow !== null"
+      :title="t(selectingCodexTransport ? 'keys.ccsClientSelect.transportTitle' : 'keys.ccsClientSelect.title')"
       width="narrow"
       @close="closeCcsClientSelect"
     >
       <div class="space-y-4">
-        <p class="text-sm text-gray-600 dark:text-gray-400">
+        <p v-if="!selectingCodexTransport" class="text-sm text-gray-600 dark:text-gray-400">
           {{ t('keys.ccsClientSelect.description') }}
-	        </p>
-	        <div class="grid grid-cols-2 gap-3">
-	          <button
-	            @click="handleCcsClientSelect('claude')"
-	            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
-	          >
-	            <Icon name="terminal" size="xl" class="text-gray-600 dark:text-gray-400" />
-	            <span class="font-medium text-gray-900 dark:text-white">{{
-	              t('keys.ccsClientSelect.claudeCode')
-	            }}</span>
-	            <span class="text-xs text-gray-500 dark:text-gray-400">{{
-	              t('keys.ccsClientSelect.claudeCodeDesc')
-	            }}</span>
-	          </button>
-	          <button
-	            @click="handleCcsClientSelect('gemini')"
-	            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
-	          >
-	            <Icon name="sparkles" size="xl" class="text-gray-600 dark:text-gray-400" />
-	            <span class="font-medium text-gray-900 dark:text-white">{{
-	              t('keys.ccsClientSelect.geminiCli')
-	            }}</span>
-	            <span class="text-xs text-gray-500 dark:text-gray-400">{{
-	              t('keys.ccsClientSelect.geminiCliDesc')
-	            }}</span>
-	          </button>
-	        </div>
-	      </div>
+        </p>
+        <div class="grid grid-cols-2 gap-3">
+          <button
+            v-for="option in ccsClientOptions"
+            :key="option.clientType"
+            type="button"
+            @click="handleCcsClientSelect(option.clientType)"
+            class="flex flex-col items-center gap-2 p-4 rounded-xl border-2 border-gray-200 dark:border-dark-600 hover:border-primary-500 dark:hover:border-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 transition-all"
+          >
+            <Icon :name="option.icon" size="xl" class="text-gray-600 dark:text-gray-400" />
+            <span class="font-medium text-gray-900 dark:text-white">{{
+              t(`keys.ccsClientSelect.${option.label}`)
+            }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{
+              t(`keys.ccsClientSelect.${option.label}Desc`)
+            }}</span>
+          </button>
+        </div>
+      </div>
       <template #footer>
         <div class="flex justify-end">
           <button @click="closeCcsClientSelect" class="btn btn-secondary">
@@ -1237,7 +1232,7 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, Group, PublicSettings, SubscriptionType, GroupPlatform, UpdateApiKeyRequest } from '@/types'
+	import type { ApiKey, Group, PublicSettings, UpdateApiKeyRequest } from '@/types'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
@@ -1256,20 +1251,6 @@ const formatDateTimeLocal = (isoDate: string): string => {
   const date = new Date(isoDate)
   const pad = (n: number) => n.toString().padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-interface GroupOption {
-  value: number
-  label: string
-  description: string | null
-  rate: number
-  userRate: number | null
-  peakRateEnabled: boolean
-  peakStart: string
-  peakEnd: string
-  peakRateMultiplier: number
-  subscriptionType: SubscriptionType
-  platform: GroupPlatform
 }
 
 const appStore = useAppStore()
@@ -1418,9 +1399,18 @@ const showDeleteDialog = ref(false)
 const showResetQuotaDialog = ref(false)
 const showResetRateLimitDialog = ref(false)
 const showUseKeyModal = ref(false)
-const showCcsClientSelect = ref(false)
 const showColumnDropdown = ref(false)
 const pendingCcsRow = ref<ApiKey | null>(null)
+const selectingCodexTransport = computed(() => pendingCcsRow.value?.group?.platform === 'openai')
+const ccsClientOptions = computed(() => selectingCodexTransport.value
+  ? [
+      { clientType: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+      { clientType: 'codex-websocket', icon: 'terminal', label: 'codexWebSocket' }
+    ] as const
+  : [
+      { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
+      { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+    ] as const)
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
@@ -1450,6 +1440,7 @@ const formData = ref({
   input_usage_allowance_percent: 100,
   name: '',
   group_id: null as number | null,
+  group_ids: [] as number[],
   status: 'active' as 'active' | 'inactive',
   use_custom_key: false,
   custom_key: '',
@@ -1560,7 +1551,12 @@ const formGroupOptions = computed(() => showEditModal.value
 const selectCreateProvider = (provider: KeyGroupProvider) => {
   if (createProvider.value === provider) return
   createProvider.value = provider
-  formData.value.group_id = null
+}
+
+const syncPrimaryGroup = () => {
+  const validGroupIds = [...new Set(formData.value.group_ids.filter((id) => groupOptions.value.some((group) => group.value === id)))]
+  formData.value.group_ids = validGroupIds
+  formData.value.group_id = validGroupIds[0] ?? null
 }
 
 // Also handles groups arriving after the create dialog has already opened.
@@ -1569,9 +1565,7 @@ watch([showCreateModal, createProviderOptions], ([isOpen, providers], [wasOpen])
   if (!wasOpen || !providers.some((provider) => provider.value === createProvider.value && provider.count > 0)) {
     selectCreateProvider(providers.find((provider) => provider.count > 0)?.value ?? 'anthropic')
   }
-  if (!formGroupOptions.value.some((group) => group.value === formData.value.group_id)) {
-    formData.value.group_id = null
-  }
+  syncPrimaryGroup()
 })
 
 // Group dropdown search
@@ -1607,6 +1601,7 @@ const loadApiKeys = async () => {
   abortController = controller
   const { signal } = controller
   loading.value = true
+  usageStats.value = {}
   usageLoading.value = false
   try {
     // Build filters
@@ -1636,7 +1631,6 @@ const loadApiKeys = async () => {
     usageLoading.value = response.items.length > 0
     if (response.items.length > 0) {
       void loadUsageStats(response.items.map((k) => k.id), signal)
-    }
     }
   } catch (error) {
     if (isAbortError(error)) {
@@ -1730,6 +1724,7 @@ const editKey = (key: ApiKey) => {
     input_usage_allowance_percent: key.input_usage_allowance_percent ?? 100,
     name: key.name,
     group_id: key.group_id,
+    group_ids: key.group_ids?.length ? [...key.group_ids] : (key.group_id ? [key.group_id] : []),
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
     use_custom_key: false,
     custom_key: '',
@@ -1763,6 +1758,10 @@ const toggleKeyStatus = async (key: ApiKey) => {
 }
 
 const openGroupSelector = (key: ApiKey) => {
+  if (key.group_ids?.length > 1) {
+    editKey(key)
+    return
+  }
   if (groupSelectorKeyId.value === key.id) {
     groupSelectorKeyId.value = null
     dropdownPosition.value = null
@@ -1802,7 +1801,7 @@ const changeGroup = async (key: ApiKey, newGroupId: number | null) => {
   if (key.group_id === newGroupId) return
 
   try {
-    await keysAPI.update(key.id, { group_id: newGroupId })
+    await keysAPI.update(key.id, { group_id: newGroupId, group_ids: newGroupId ? [newGroupId] : [] })
     appStore.showSuccess(t('keys.groupChangedSuccess'))
     loadApiKeys()
   } catch (error) {
@@ -1828,8 +1827,9 @@ const confirmDelete = (key: ApiKey) => {
 }
 
 const handleSubmit = async () => {
-  // Validate group_id is required
-  if (formData.value.group_id === null) {
+  syncPrimaryGroup()
+  // At least one group is required; the first selected group remains the legacy primary group.
+  if (formData.value.group_ids.length === 0) {
     appStore.showError(t('keys.groupRequired'))
     return
   }
@@ -1896,6 +1896,7 @@ const handleSubmit = async () => {
         ...inputUsagePolicy,
         name: formData.value.name,
         group_id: formData.value.group_id,
+        group_ids: formData.value.group_ids,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
         quota: quota,
@@ -1920,7 +1921,9 @@ const handleSubmit = async () => {
         quota,
         expiresInDays,
         rateLimitData,
-        ...(inputUsagePolicy ? [inputUsagePolicy] : [])
+        inputUsagePolicy,
+        formData.value.group_ids
+
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -1968,6 +1971,7 @@ const closeModals = () => {
     input_usage_allowance_percent: 100,
     name: '',
     group_id: null,
+    group_ids: [],
     status: 'active',
     use_custom_key: false,
     custom_key: '',
@@ -2054,14 +2058,11 @@ const resetRateLimitUsage = async () => {
 const importToCcswitch = (row: ApiKey) => {
   const platform = row.group?.platform || 'anthropic'
 
-  // For antigravity platform, show client selection dialog
-  if (platform === 'antigravity') {
+  if (platform === 'antigravity' || platform === 'openai') {
     pendingCcsRow.value = row
-    showCcsClientSelect.value = true
     return
   }
 
-  // For other platforms, execute directly
   executeCcsImport(row, platform === 'gemini' ? 'gemini' : 'claude')
 }
 
@@ -2096,15 +2097,12 @@ const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
 }
 
 const handleCcsClientSelect = (clientType: CcSwitchClientType) => {
-  if (pendingCcsRow.value) {
-    executeCcsImport(pendingCcsRow.value, clientType)
-  }
-  showCcsClientSelect.value = false
-  pendingCcsRow.value = null
+  const row = pendingCcsRow.value
+  closeCcsClientSelect()
+  if (row) executeCcsImport(row, clientType)
 }
 
 const closeCcsClientSelect = () => {
-  showCcsClientSelect.value = false
   pendingCcsRow.value = null
 }
 

@@ -1,5 +1,30 @@
 # Composite Groups
 
+## Multiple groups on one API key
+
+The key editor can bind several groups, including groups from different providers,
+to one credential. Create/update requests accept `group_ids: [1, 2, 3]`; the first
+entry is also stored in `group_id` for legacy clients. Existing keys are backfilled
+by migration 254.
+
+HTTP requests automatically select a bound, active and authorized group before
+subscription validation and billing. An enabled model allowlist takes precedence,
+then the detected model provider; equally matched groups follow binding order.
+The `/v1/models` catalogue combines each eligible group's filtered models.
+
+Send `X-Sub2API-Group-ID: 2` to select a particular binding. Unbound groups are
+rejected. Use this header for ambiguous aliases and Responses WebSocket connections,
+where the model arrives after the HTTP upgrade. Subscription limits, pricing,
+permissions and usage logs always belong to the selected group. Bindings share
+the API key's quota and rate limits. The default binding handles introspection
+and requests without a model; binding multiple groups does not retry a completed
+request against another group.
+
+Deleting a group removes only that binding and promotes the next one when needed.
+An administrator's single-group reassignment replaces the key's full binding list.
+
+## Provider routing inside a composite group
+
 Composite groups are an admin routing layer for API keys that should choose a
 concrete provider from the requested model instead of binding the key to a
 single provider group. They support both built-in model detection and an

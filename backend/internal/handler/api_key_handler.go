@@ -35,7 +35,8 @@ type CreateAPIKeyRequest struct {
 	InputUsageCorrectionEnabled *bool    `json:"input_usage_correction_enabled"`
 	InputUsageAllowancePercent  *int     `json:"input_usage_allowance_percent" binding:"omitempty,min=0,max=10000"`
 	Name                        string   `json:"name" binding:"required"`
-	GroupID                     *int64   `json:"group_id"`        // nullable
+	GroupID                     *int64   `json:"group_id"`
+	GroupIDs                    []int64  `json:"group_ids"`       // nullable
 	CustomKey                   *string  `json:"custom_key"`      // 可选的自定义key
 	IPWhitelist                 []string `json:"ip_whitelist"`    // IP 白名单
 	IPBlacklist                 []string `json:"ip_blacklist"`    // IP 黑名单
@@ -54,6 +55,7 @@ type UpdateAPIKeyRequest struct {
 	InputUsageAllowancePercent  *int      `json:"input_usage_allowance_percent" binding:"omitempty,min=0,max=10000"`
 	Name                        string    `json:"name"`
 	GroupID                     *int64    `json:"group_id"`
+	GroupIDs                    *[]int64  `json:"group_ids"`
 	Status                      string    `json:"status" binding:"omitempty,oneof=active inactive"`
 	IPWhitelist                 *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
 	IPBlacklist                 *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
@@ -146,7 +148,7 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 
 	out := make([]dto.APIKey, 0, len(keys))
 	for i := range keys {
-		out = append(out, *apiKeyDTOForViewer(c, &keys[i]).Localized(c.GetHeader("Accept-Language")))
+		out = append(out, *apiKeyDTOForViewer(c, &keys[i]))
 	}
 	response.Paginated(c, out, result.Total, page, pageSize)
 }
@@ -178,7 +180,7 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, apiKeyDTOForViewer(c, key).Localized(c.GetHeader("Accept-Language")))
+	response.Success(c, apiKeyDTOForViewer(c, key))
 }
 
 // Create handles creating a new API key
@@ -209,6 +211,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		InputUsageAllowancePercent:  req.InputUsageAllowancePercent,
 		Name:                        req.Name,
 		GroupID:                     req.GroupID,
+		GroupIDs:                    req.GroupIDs,
 		CustomKey:                   req.CustomKey,
 		IPWhitelist:                 req.IPWhitelist,
 		IPBlacklist:                 req.IPBlacklist,
@@ -232,7 +235,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 		if err != nil {
 			return nil, err
 		}
-		return apiKeyDTOForViewer(c, key).Localized(c.GetHeader("Accept-Language")), nil
+		return apiKeyDTOForViewer(c, key), nil
 	})
 }
 
@@ -281,6 +284,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		svcReq.Name = &req.Name
 	}
 	svcReq.GroupID = req.GroupID
+	svcReq.GroupIDs = req.GroupIDs
 	if req.Status != "" {
 		svcReq.Status = &req.Status
 	}
@@ -306,7 +310,7 @@ func (h *APIKeyHandler) Update(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, apiKeyDTOForViewer(c, key).Localized(c.GetHeader("Accept-Language")))
+	response.Success(c, apiKeyDTOForViewer(c, key))
 }
 
 // Delete handles deleting an API key
@@ -374,8 +378,9 @@ func (h *APIKeyHandler) GetUserGroupRates(c *gin.Context) {
 }
 
 func apiKeyDTOForViewer(c *gin.Context, key *service.APIKey) *dto.APIKey {
+	language := c.GetHeader("Accept-Language")
 	if c.GetString(string(middleware2.ContextKeyUserRole)) == service.RoleAdmin {
-		return dto.APIKeyFromServiceAdmin(key)
+		return dto.APIKeyFromServiceAdmin(key).Localized(language)
 	}
-	return dto.APIKeyFromService(key)
+	return dto.APIKeyFromService(key).Localized(language)
 }

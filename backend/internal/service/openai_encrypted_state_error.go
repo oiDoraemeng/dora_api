@@ -37,6 +37,10 @@ func writeOpenAIEncryptedStateError(c *gin.Context, account *Account, status int
 		return nil, false
 	}
 	message := sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(payload))
+	isPassthrough := len(passthrough) > 0 && passthrough[0]
+	if isPassthrough {
+		message = sanitizeOpenAIPassthroughClientErrorText(account, message)
+	}
 	if message == "" {
 		message = "Encrypted continuation could not be verified. Restart the conversation with the original tool results."
 	}
@@ -47,7 +51,7 @@ func writeOpenAIEncryptedStateError(c *gin.Context, account *Account, status int
 		UpstreamStatusCode: status, UpstreamRequestID: headers.Get("x-request-id"),
 		Kind: "http_error", Reason: "invalid_encrypted_content", Message: message, Detail: detail,
 	}
-	if len(passthrough) > 0 && passthrough[0] {
+	if isPassthrough {
 		ev.Passthrough = true
 		writeOpenAIPassthroughErrorHeaders(c.Writer.Header(), headers)
 	}
@@ -59,6 +63,11 @@ func writeOpenAIEncryptedStateError(c *gin.Context, account *Account, status int
 	MarkResponseCommitted(c)
 	if streamCommitted {
 		writeOpenAICompactSSEFailureMessage(c, http.StatusBadRequest, "invalid_encrypted_content", message)
+	} else if isPassthrough {
+		writeOpenAIPassthroughStructuredErrorEnvelope(
+			c, http.StatusBadRequest, headers, payload, account,
+			openAIUpstreamClientErrorFallbackType, message, "Encrypted continuation could not be verified. Restart the conversation with the original tool results.",
+		)
 	} else if writeError != nil {
 		writeError(c, http.StatusBadRequest, "invalid_request_error", message)
 	} else {

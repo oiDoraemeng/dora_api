@@ -15,8 +15,18 @@ export default {
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
     // User-focused value proposition
-    heroSubtitle: 'One Key, All AI Models',
-    heroDescription: 'No need to manage multiple subscriptions. Access Claude, GPT, Gemini and more with a single API key',
+    heroSubtitle: 'Models, groups and usage in one place.',
+    heroDescription: 'Connect Claude, OpenAI, Gemini and more. Bind multiple groups to one API key.',
+    gugu: {
+      eyebrow: 'GUGU IS HERE · AI GATEWAY READY',
+      headlineStart: 'One key,',
+      headlineEnd: 'every model.',
+      greeting: 'Gugu says hello!',
+      character: 'Gugu in her penguin hoodie',
+      characterTag: 'Penguin hoodie girl',
+      dragHint: 'Drag Gugu to turn her around',
+      sectionEyebrow: 'Let us handle the connections'
+    },
     tags: {
       subscriptionToApi: 'Subscription to API',
       stickySession: 'Session Persistence',

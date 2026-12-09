@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 29 // v29: input usage correction alongside current group scheduling fields
+const apiKeyAuthSnapshotVersion = 30 // v30: aggregate API key group bindings
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -340,6 +340,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		APIKeyID:                    apiKey.ID,
 		UserID:                      apiKey.UserID,
 		GroupID:                     apiKey.GroupID,
+		GroupIDs:                    append([]int64(nil), apiKey.BoundGroupIDs()...),
 		Name:                        apiKey.Name,
 		Status:                      apiKey.Status,
 		IPWhitelist:                 apiKey.IPWhitelist,
@@ -352,6 +353,7 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		RateLimit7d:                 apiKey.RateLimit7d,
 		InputUsageCorrectionEnabled: apiKey.InputUsageCorrectionEnabled,
 		InputUsageAllowancePercent:  apiKey.InputUsageAllowancePercent,
+
 		User: APIKeyAuthUserSnapshot{
 			ID:                         apiKey.User.ID,
 			Status:                     apiKey.User.Status,
@@ -454,6 +456,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		ID:                          snapshot.APIKeyID,
 		UserID:                      snapshot.UserID,
 		GroupID:                     snapshot.GroupID,
+		GroupIDs:                    append([]int64(nil), snapshot.GroupIDs...),
 		Key:                         key,
 		Name:                        snapshot.Name,
 		Status:                      snapshot.Status,
@@ -467,6 +470,7 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		RateLimit7d:                 snapshot.RateLimit7d,
 		InputUsageCorrectionEnabled: snapshot.InputUsageCorrectionEnabled,
 		InputUsageAllowancePercent:  snapshot.InputUsageAllowancePercent,
+
 		User: &User{
 			ID:                          snapshot.User.ID,
 			Status:                      snapshot.User.Status,

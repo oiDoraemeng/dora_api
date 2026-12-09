@@ -57,7 +57,7 @@ func normalizeResponsesToolHistory(input json.RawMessage, hasPreviousResponse, r
 		}
 		item := items[index]
 		if rawString(item["type"]) == "function_call" {
-			if id, callID := rawString(item["id"]), rawString(item["call_id"]); id != "" && callID != "" {
+			if id, callID := strings.TrimSpace(rawString(item["id"])), strings.TrimSpace(rawString(item["call_id"])); id != "" && callID != "" && callID != "_" {
 				if old, exists := aliases[id]; !exists || old == callID {
 					aliases[id] = callID
 				} else {
@@ -79,7 +79,7 @@ func normalizeResponsesToolHistory(input json.RawMessage, hasPreviousResponse, r
 		if rawString(item["type"]) != "function_call_output" {
 			continue
 		}
-		id := rawString(item["call_id"])
+		id := strings.TrimSpace(rawString(item["call_id"]))
 		if canonical := aliases[id]; canonical != "" && canonical != id {
 			id = canonical
 			set(index, "call_id", id)
@@ -100,9 +100,9 @@ func normalizeResponsesToolHistory(input json.RawMessage, hasPreviousResponse, r
 		if rawString(item["type"]) != "function_call" {
 			continue
 		}
-		id := rawString(item["call_id"])
-		if id == "" {
-			id = rawString(item["id"])
+		id := strings.TrimSpace(rawString(item["call_id"]))
+		if id == "" || id == "_" {
+			id = strings.TrimSpace(rawString(item["id"]))
 			if id != "" && outputs[id] {
 				set(index, "call_id", id)
 			}

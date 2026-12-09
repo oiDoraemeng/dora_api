@@ -15,8 +15,18 @@ export default {
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
     // 新增：面向用户的价值主张
-    heroSubtitle: '一个密钥，畅用多个 AI 模型',
-    heroDescription: '无需管理多个订阅账号，一站式接入 Claude、GPT、Gemini 等主流 AI 服务',
+    heroSubtitle: '模型、分组与用量，一处管理。',
+    heroDescription: 'Claude、OpenAI、Gemini 等服务统一接入；一把密钥可绑定多个分组。',
+    gugu: {
+      eyebrow: '咕嘎在线 · AI 网关就位',
+      headlineStart: '一个密钥，',
+      headlineEnd: '畅用多模型。',
+      greeting: '咕咕嘎嘎，你来啦！',
+      character: '穿着企鹅服的咕嘎',
+      characterTag: '企鹅服少女',
+      dragHint: '拖动咕嘎，转个角度看看',
+      sectionEyebrow: '把复杂的连接留给我们'
+    },
     tags: {
       subscriptionToApi: '订阅转 API',
       stickySession: '会话保持',

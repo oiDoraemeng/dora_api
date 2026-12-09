@@ -44,6 +44,10 @@ func (APIKey) Fields() []ent.Field {
 		field.Int64("group_id").
 			Optional().
 			Nillable(),
+		field.JSON("group_ids", []int64{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Default([]int64{}).
+			Comment("All groups bound to this API key; group_id remains the primary group for compatibility"),
 		field.String("status").
 			MaxLen(20).
 			Default(domain.StatusActive),

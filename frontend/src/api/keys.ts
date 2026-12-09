@@ -66,11 +66,19 @@ export async function create(
   quota?: number,
   expiresInDays?: number,
   rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number },
-  inputUsagePolicy?: { input_usage_correction_enabled: boolean; input_usage_allowance_percent: number }
+  inputUsagePolicy?: { input_usage_correction_enabled: boolean; input_usage_allowance_percent: number },
+  groupIds?: number[]
+
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name, ...inputUsagePolicy }
   if (groupId !== undefined) {
     payload.group_id = groupId
+  }
+  const normalizedGroupIds = [...new Set((groupIds ?? []).filter((id) => Number.isInteger(id) && id > 0))]
+  if (normalizedGroupIds.length > 0) {
+    payload.group_ids = normalizedGroupIds
+  } else if (groupId) {
+    payload.group_ids = [groupId]
   }
   if (customKey) {
     payload.custom_key = customKey

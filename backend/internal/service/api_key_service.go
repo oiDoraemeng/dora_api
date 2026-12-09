@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"math"
 	"sort"
 	"strconv"
@@ -25,9 +27,16 @@ import (
 )
 
 var (
-	ErrAPIKeyNotFound       = infraerrors.NotFound("API_KEY_NOT_FOUND", "api key not found")
-	ErrGroupNotAllowed      = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
-	ErrAPIKeyExists         = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
+	ErrAPIKeyNotFound  = infraerrors.NotFound("API_KEY_NOT_FOUND", "api key not found")
+	ErrGroupNotAllowed = infraerrors.Forbidden("GROUP_NOT_ALLOWED", "user is not allowed to bind this group")
+	// ErrAPIKeyExists is internal only: it may describe a unique-constraint race
+	// or an existing key owned by another user. It must never reach API clients,
+	// otherwise key creation becomes an API key existence oracle.
+	ErrAPIKeyExists = infraerrors.Conflict("API_KEY_EXISTS", "api key already exists")
+	// ErrAPIKeyUnavailable is the single client-facing rejection for custom keys.
+	// It intentionally does not distinguish a malformed key from a collision with
+	// an existing key, so callers cannot probe which keys exist.
+	ErrAPIKeyUnavailable    = infraerrors.BadRequest("API_KEY_UNAVAILABLE", "unable to use this key, please choose another")
 	ErrAPIKeyTooShort       = infraerrors.BadRequest("API_KEY_TOO_SHORT", "api key must be at least 16 characters")
 	ErrAPIKeyInvalidChars   = infraerrors.BadRequest("API_KEY_INVALID_CHARS", "api key can only contain letters, numbers, underscores, and hyphens")
 	ErrAPIKeyRateLimited    = infraerrors.TooManyRequests("API_KEY_RATE_LIMITED", "too many failed attempts, please try again later")
@@ -70,7 +79,9 @@ type APIKeyUpdateFields struct {
 	Status               bool
 	Quota                bool
 	GroupID              bool
+	GroupIDs             bool
 	ExpiresAt            bool
+
 	// QuotaUsed 仅供"重置配额用量"路径声明；常规计费走 IncrementQuotaUsed。
 	QuotaUsed bool
 	// RateLimits 覆盖 rate_limit_5h / _1d / _7d 三个阈值。
@@ -220,6 +231,7 @@ type CreateAPIKeyRequest struct {
 	InputUsageAllowancePercent  *int     `json:"input_usage_allowance_percent,omitempty"`
 	Name                        string   `json:"name"`
 	GroupID                     *int64   `json:"group_id"`
+	GroupIDs                    []int64  `json:"group_ids"`
 	CustomKey                   *string  `json:"custom_key"`   // 可选的自定义key
 	IPWhitelist                 []string `json:"ip_whitelist"` // IP 白名单
 	IPBlacklist                 []string `json:"ip_blacklist"` // IP 黑名单
@@ -240,6 +252,7 @@ type UpdateAPIKeyRequest struct {
 	InputUsageAllowancePercent  *int      `json:"input_usage_allowance_percent,omitempty"`
 	Name                        *string   `json:"name"`
 	GroupID                     *int64    `json:"group_id"`
+	GroupIDs                    *[]int64  `json:"group_ids"`
 	Status                      *string   `json:"status"`
 	IPWhitelist                 *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
 	IPBlacklist                 *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
@@ -502,6 +515,46 @@ func (s *APIKeyService) canUserBindGroup(ctx context.Context, user *User, group 
 	return user.CanBindGroup(group.ID, group.IsExclusive)
 }
 
+// normalizeAPIKeyGroupIDs preserves the order supplied by the client, removes
+// duplicates, and keeps the first group as the default group for clients that
+// do not request a specific model or binding.
+func normalizeAPIKeyGroupIDs(groupIDs []int64, legacy *int64) ([]int64, *int64, error) {
+	ids := make([]int64, 0, len(groupIDs)+1)
+	seen := make(map[int64]struct{}, len(groupIDs)+1)
+	appendID := func(id int64) error {
+		if id <= 0 {
+			return fmt.Errorf("group id must be positive")
+		}
+		if _, ok := seen[id]; ok {
+			return nil
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+		return nil
+	}
+	if len(groupIDs) == 0 && legacy != nil {
+		if *legacy < 0 {
+			return nil, nil, fmt.Errorf("group id must be positive")
+		}
+		if *legacy > 0 {
+			if err := appendID(*legacy); err != nil {
+				return nil, nil, err
+			}
+		}
+	} else {
+		for _, id := range groupIDs {
+			if err := appendID(id); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return []int64{}, nil, nil
+	}
+	primary := ids[0]
+	return ids, &primary, nil
+}
+
 // Create 创建API Key
 func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIKeyRequest) (*APIKey, error) {
 	if err := validateCreateAPIKeyRequest(req); err != nil {
@@ -527,31 +580,37 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		}
 	}
 
-	// 验证分组权限（如果指定了分组）
-	if req.GroupID != nil {
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
+	groupIDs, primaryGroupID, err := normalizeAPIKeyGroupIDs(req.GroupIDs, req.GroupID)
+	if err != nil {
+		return nil, infraerrors.BadRequest("API_KEY_GROUP_INVALID", err.Error())
+	}
+	// Validate every selected group before creating the key.
+	for _, groupID := range groupIDs {
+		group, err := s.groupRepo.GetByID(ctx, groupID)
 		if err != nil {
 			return nil, fmt.Errorf("get group: %w", err)
 		}
-
-		// 检查用户是否可以绑定该分组
 		if !s.canUserBindGroup(ctx, user, group) {
 			return nil, ErrGroupNotAllowed
 		}
 	}
 
 	var key string
+	isCustomKey := req.CustomKey != nil && *req.CustomKey != ""
 
 	// 判断是否使用自定义Key
-	if req.CustomKey != nil && *req.CustomKey != "" {
+	if isCustomKey {
 		// 检查限流（仅对自定义key进行限流）
 		if err := s.checkAPIKeyRateLimit(ctx, userID); err != nil {
 			return nil, err
 		}
 
-		// 验证自定义Key格式
+		// 验证自定义Key格式。具体的失败原因只写入服务端日志：
+		// 客户端错误必须与"Key 已被占用"完全一致，否则创建接口会变成
+		// API Key 存在性探测器。
 		if err := s.ValidateCustomKey(*req.CustomKey); err != nil {
-			return nil, err
+			slog.Info("custom_api_key_rejected", "user_id", userID, "reason", "invalid_format", "detail", err)
+			return nil, ErrAPIKeyUnavailable
 		}
 
 		// 检查Key是否已存在
@@ -560,9 +619,10 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 			return nil, fmt.Errorf("check key exists: %w", err)
 		}
 		if exists {
-			// Key已存在，增加错误计数
+			// Key已存在，增加错误计数；响应与格式错误保持一致，不暴露存在性。
 			s.incrementAPIKeyErrorCount(ctx, userID)
-			return nil, ErrAPIKeyExists
+			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+			return nil, ErrAPIKeyUnavailable
 		}
 
 		key = *req.CustomKey
@@ -584,7 +644,8 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		UserID:      userID,
 		Key:         key,
 		Name:        html.EscapeString(req.Name),
-		GroupID:     req.GroupID,
+		GroupID:     primaryGroupID,
+		GroupIDs:    groupIDs,
 		Status:      StatusActive,
 		IPWhitelist: req.IPWhitelist,
 		IPBlacklist: req.IPBlacklist,
@@ -610,6 +671,13 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	}
 
 	if err := s.apiKeyRepo.Create(ctx, apiKey); err != nil {
+		// 并发创建可能在校验之后抢到同一个 Key（唯一约束冲突），
+		// 对外仍返回同一个通用错误，避免泄露存在性。
+		if isCustomKey && errors.Is(err, ErrAPIKeyExists) {
+			s.incrementAPIKeyErrorCount(ctx, userID)
+			slog.Warn("custom_api_key_rejected", "user_id", userID, "reason", "already_exists")
+			return nil, ErrAPIKeyUnavailable
+		}
 		return nil, fmt.Errorf("create api key: %w", err)
 	}
 
@@ -860,24 +928,33 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		fields.Name = true
 	}
 
-	if req.GroupID != nil {
-		// 验证分组权限
+	if req.GroupIDs != nil || req.GroupID != nil {
+		groupIDs, primaryGroupID, err := normalizeAPIKeyGroupIDs(nil, req.GroupID)
+		if req.GroupIDs != nil {
+			groupIDs, primaryGroupID, err = normalizeAPIKeyGroupIDs(*req.GroupIDs, nil)
+		}
+		if err != nil {
+			return nil, infraerrors.BadRequest("API_KEY_GROUP_INVALID", err.Error())
+		}
+		// Validate every selected group.
 		user, err := s.userRepo.GetByID(ctx, userID)
 		if err != nil {
 			return nil, fmt.Errorf("get user: %w", err)
 		}
-
-		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
-		if err != nil {
-			return nil, fmt.Errorf("get group: %w", err)
+		for _, groupID := range groupIDs {
+			group, err := s.groupRepo.GetByID(ctx, groupID)
+			if err != nil {
+				return nil, fmt.Errorf("get group: %w", err)
+			}
+			if !s.canUserBindGroup(ctx, user, group) {
+				return nil, ErrGroupNotAllowed
+			}
 		}
 
-		if !s.canUserBindGroup(ctx, user, group) {
-			return nil, ErrGroupNotAllowed
-		}
-
-		apiKey.GroupID = req.GroupID
+		apiKey.GroupID = primaryGroupID
+		apiKey.GroupIDs = groupIDs
 		fields.GroupID = true
+		fields.GroupIDs = true
 	}
 
 	if req.Status != nil {

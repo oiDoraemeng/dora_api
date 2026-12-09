@@ -31,7 +31,14 @@ func sanitizeOpenAIResponsesOrphanToolOutputs(reqBody map[string]any, input []an
 		if !isCodexToolCallContextItemType(itemType) {
 			continue
 		}
-		if id := strings.TrimSpace(firstNonEmptyString(item["call_id"], item["id"])); id != "" {
+		id := strings.TrimSpace(firstNonEmptyString(item["call_id"]))
+		if id == "" || id == "_" {
+			id = strings.TrimSpace(firstNonEmptyString(item["id"]))
+		}
+		if id == "_" {
+			id = ""
+		}
+		if id != "" {
 			toolCallIDs[id] = struct{}{}
 		}
 	}
@@ -50,8 +57,11 @@ func sanitizeOpenAIResponsesOrphanToolOutputs(reqBody map[string]any, input []an
 		// named function outputs without a preceding function call. Preserve
 		// their native type, namespace and output instead of silently dropping
 		// the request that started the turn.
-		if callID == "" && strings.TrimSpace(firstNonEmptyString(item["type"])) == "function_call_output" &&
-			strings.TrimSpace(firstNonEmptyString(item["name"])) != "" {
+		if isStandaloneNamedFunctionCallOutput(
+			firstNonEmptyString(item["type"]),
+			callID,
+			firstNonEmptyString(item["name"]),
+		) {
 			normalized = append(normalized, rawItem)
 			continue
 		}

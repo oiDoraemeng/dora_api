@@ -13,6 +13,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/apikey"
 	"github.com/Wei-Shaw/sub2api/ent/group"
+	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/schema/mixins"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -22,6 +23,7 @@ import (
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
+	"entgo.io/ent/dialect/sql/sqljson"
 )
 
 type apiKeyRepository struct {
@@ -42,13 +44,24 @@ func (r *apiKeyRepository) activeQuery() *dbent.APIKeyQuery {
 	return r.client.APIKey.Query().Where(apikey.DeletedAtIsNil())
 }
 
+func apiKeyHasGroupID(id int64) predicate.APIKey {
+	return apikey.Or(apikey.GroupIDEQ(id), func(s *entsql.Selector) {
+		s.Where(sqljson.ValueContains(apikey.FieldGroupIds, id))
+	})
+}
+
 func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) error {
+	groupIDs := key.BoundGroupIDs()
+	if groupIDs == nil {
+		groupIDs = []int64{}
+	}
 	builder := r.client.APIKey.Create().
 		SetUserID(key.UserID).
 		SetKey(key.Key).
 		SetName(key.Name).
 		SetStatus(key.Status).
 		SetNillableGroupID(key.GroupID).
+		SetGroupIds(groupIDs).
 		SetNillableLastUsedAt(key.LastUsedAt).
 		SetQuota(key.Quota).
 		SetQuotaUsed(key.QuotaUsed).
@@ -136,6 +149,7 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldID,
 			apikey.FieldUserID,
 			apikey.FieldGroupID,
+			apikey.FieldGroupIds,
 			apikey.FieldName,
 			apikey.FieldStatus,
 			apikey.FieldIPWhitelist,
@@ -318,6 +332,9 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 			builder.ClearGroupID()
 		}
 	}
+	if fields.GroupIDs {
+		builder.SetGroupIds(key.GroupIDs)
+	}
 
 	// Expiration time
 	if fields.ExpiresAt {
@@ -460,7 +477,7 @@ func (r *apiKeyRepository) apiKeyListByUserIDQuery(userID int64, filters service
 		if *filters.GroupID == 0 {
 			q = q.Where(apikey.GroupIDIsNil())
 		} else {
-			q = q.Where(apikey.GroupIDEQ(*filters.GroupID))
+			q = q.Where(apiKeyHasGroupID(*filters.GroupID))
 		}
 	}
 
@@ -632,7 +649,7 @@ func (r *apiKeyRepository) ExistsByKey(ctx context.Context, key string) (bool, e
 }
 
 func (r *apiKeyRepository) ListByGroupID(ctx context.Context, groupID int64, params pagination.PaginationParams) ([]service.APIKey, *pagination.PaginationResult, error) {
-	q := r.activeQuery().Where(apikey.GroupIDEQ(groupID))
+	q := r.activeQuery().Where(apiKeyHasGroupID(groupID))
 
 	total, err := q.Count(ctx)
 	if err != nil {
@@ -730,28 +747,47 @@ func (r *apiKeyRepository) SearchAPIKeys(ctx context.Context, userID int64, keyw
 	return outKeys, nil
 }
 
-// ClearGroupIDByGroupID 将指定分组的所有 API Key 的 group_id 设为 nil
+// ClearGroupIDByGroupID removes a binding and promotes the next group if needed.
 func (r *apiKeyRepository) ClearGroupIDByGroupID(ctx context.Context, groupID int64) (int64, error) {
-	n, err := r.client.APIKey.Update().
-		Where(apikey.GroupIDEQ(groupID), apikey.DeletedAtIsNil()).
-		ClearGroupID().
-		Save(ctx)
-	return int64(n), err
+	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, `
+		UPDATE api_keys AS k SET
+		    group_ids = COALESCE((SELECT jsonb_agg(value ORDER BY ord)
+		        FROM jsonb_array_elements(k.group_ids) WITH ORDINALITY AS g(value, ord)
+		        WHERE value <> to_jsonb($1::bigint)), '[]'::jsonb),
+		    group_id = CASE WHEN group_id = $1 THEN (SELECT (value #>> '{}')::bigint
+		        FROM jsonb_array_elements(k.group_ids) WITH ORDINALITY AS g(value, ord)
+		        WHERE value <> to_jsonb($1::bigint) ORDER BY ord LIMIT 1) ELSE group_id END,
+		    updated_at = NOW()
+		WHERE deleted_at IS NULL AND (group_id = $1 OR group_ids @> jsonb_build_array($1::bigint))`, groupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 // UpdateGroupIDByUserAndGroup 将用户下绑定 oldGroupID 的所有 Key 迁移到 newGroupID
 func (r *apiKeyRepository) UpdateGroupIDByUserAndGroup(ctx context.Context, userID, oldGroupID, newGroupID int64) (int64, error) {
-	client := clientFromContext(ctx, r.client)
-	n, err := client.APIKey.Update().
-		Where(apikey.UserIDEQ(userID), apikey.GroupIDEQ(oldGroupID), apikey.DeletedAtIsNil()).
-		SetGroupID(newGroupID).
-		Save(ctx)
-	return int64(n), err
+	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, `
+		UPDATE api_keys AS k SET
+		    group_ids = (SELECT jsonb_agg(gid ORDER BY first_ord) FROM (
+		        SELECT CASE WHEN (value #>> '{}')::bigint = $2 THEN $3 ELSE (value #>> '{}')::bigint END AS gid,
+		            MIN(ord) AS first_ord
+		        FROM jsonb_array_elements(CASE WHEN jsonb_array_length(k.group_ids) > 0
+		            THEN k.group_ids ELSE jsonb_build_array(k.group_id) END) WITH ORDINALITY AS g(value, ord)
+		        GROUP BY 1) AS bindings),
+		    group_id = CASE WHEN group_id = $2 THEN $3 ELSE group_id END,
+		    updated_at = NOW()
+		WHERE user_id = $1 AND deleted_at IS NULL
+		    AND (group_id = $2 OR group_ids @> jsonb_build_array($2::bigint))`, userID, oldGroupID, newGroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 // CountByGroupID 获取分组的 API Key 数量
 func (r *apiKeyRepository) CountByGroupID(ctx context.Context, groupID int64) (int64, error) {
-	count, err := r.activeQuery().Where(apikey.GroupIDEQ(groupID)).Count(ctx)
+	count, err := r.activeQuery().Where(apiKeyHasGroupID(groupID)).Count(ctx)
 	return int64(count), err
 }
 
@@ -768,7 +804,7 @@ func (r *apiKeyRepository) ListKeysByUserID(ctx context.Context, userID int64) (
 
 func (r *apiKeyRepository) ListKeysByGroupID(ctx context.Context, groupID int64) ([]string, error) {
 	keys, err := r.activeQuery().
-		Where(apikey.GroupIDEQ(groupID)).
+		Where(apiKeyHasGroupID(groupID)).
 		Select(apikey.FieldKey).
 		Strings(ctx)
 	if err != nil {
@@ -907,6 +943,7 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		CreatedAt:                   m.CreatedAt,
 		UpdatedAt:                   m.UpdatedAt,
 		GroupID:                     m.GroupID,
+		GroupIDs:                    append([]int64(nil), m.GroupIds...),
 		Quota:                       m.Quota,
 		QuotaUsed:                   m.QuotaUsed,
 		ExpiresAt:                   m.ExpiresAt,
@@ -921,6 +958,9 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		Window5hStart:               m.Window5hStart,
 		Window1dStart:               m.Window1dStart,
 		Window7dStart:               m.Window7dStart,
+	}
+	if len(out.GroupIDs) == 0 && out.GroupID != nil {
+		out.GroupIDs = []int64{*out.GroupID}
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)

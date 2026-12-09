@@ -165,6 +165,11 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
+		var groupResolved bool
+		apiKey, groupResolved = resolveAPIKeyRequestGroup(c, apiKeyService, apiKey)
+		if !groupResolved {
+			return
+		}
 		if abortIfAPIKeyGroupUnavailable(c, apiKey) {
 			return
 		}

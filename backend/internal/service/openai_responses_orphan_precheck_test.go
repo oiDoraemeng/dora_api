@@ -90,16 +90,18 @@ func TestOpenAIResponsesOrphanPrecheckPreservesSanitizer(t *testing.T) {
 		`{"input":[{"type":"message","content":"unchanged"}],"vendor":{"count":9007199254740993}}`,
 	} {
 		t.Run(body, func(t *testing.T) {
+			toolHistoryBody, _, err := normalizeOpenAIResponsesToolHistory([]byte(body))
+			require.NoError(t, err)
 			var expected, actual map[string]any
-			require.NoError(t, decodeOpenAIJSONUseNumber([]byte(body), &expected))
-			require.NoError(t, decodeOpenAIJSONUseNumber([]byte(body), &actual))
+			require.NoError(t, decodeOpenAIJSONUseNumber(toolHistoryBody, &expected))
+			require.NoError(t, decodeOpenAIJSONUseNumber(toolHistoryBody, &actual))
 			apply := func(request map[string]any) bool {
 				input, _ := request["input"].([]any)
 				return sanitizeOpenAIResponsesOrphanToolOutputs(request, input, firstNonEmptyString(request["previous_response_id"]) != "")
 			}
 			wantChanged := apply(expected)
 			gotChanged := false
-			if openAIResponsesInputMayNeedOrphanCleanup([]byte(body)) {
+			if openAIResponsesInputMayNeedOrphanCleanup(toolHistoryBody) {
 				gotChanged = apply(actual)
 			}
 			require.Equal(t, wantChanged, gotChanged)

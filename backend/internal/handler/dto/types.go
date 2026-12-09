@@ -61,6 +61,7 @@ type APIKey struct {
 	Key                         string     `json:"key"`
 	Name                        string     `json:"name"`
 	GroupID                     *int64     `json:"group_id"`
+	GroupIDs                    []int64    `json:"group_ids"`
 	Status                      string     `json:"status"`
 	IPWhitelist                 []string   `json:"ip_whitelist"`
 	IPBlacklist                 []string   `json:"ip_blacklist"`
@@ -71,6 +72,7 @@ type APIKey struct {
 	ExpiresAt                   *time.Time `json:"expires_at"` // Expiration time (nil = never expires)
 	CreatedAt                   time.Time  `json:"created_at"`
 	UpdatedAt                   time.Time  `json:"updated_at"`
+
 	// CurrentConcurrency is the real-time active request count for this API key.
 	CurrentConcurrency int `json:"current_concurrency"`
 
