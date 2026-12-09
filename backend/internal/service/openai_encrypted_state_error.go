@@ -11,9 +11,11 @@ import (
 
 // An invalid continuation cannot be repaired by rotating credentials. Some
 // intermediaries wrap this deterministic error in HTTP 502 and/or SSE framing.
-// Do not change the existing handling of HTTP 429 or 503.
 func openAIEncryptedStateErrorBody(status int, body []byte) ([]byte, bool) {
-	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
+	switch status {
+	case http.StatusBadRequest, http.StatusBadGateway, http.StatusOK:
+		// HTTP 200 is used when the caller already extracted a terminal SSE event.
+	default:
 		return nil, false
 	}
 	payload := body
