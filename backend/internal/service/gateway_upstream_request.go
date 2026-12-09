@@ -53,6 +53,7 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 	body = normalizeAnthropicToolIDs(account, body)
 	body = stripDeferredToolCacheControl(body)
 	body = prepareClaudeCodeAPIKeyCompatibilityBody(c, account, body)
+	body = normalizeClaudeSamplingCompatibility(body, modelID, gatewayAnthropicAPIVersion(c, account, tokenType != "oauth" || !mimicClaudeCode))
 	if account.Platform == PlatformAnthropic && account.Type == AccountTypeServiceAccount {
 		req, err := s.buildUpstreamRequestAnthropicVertex(ctx, c, account, body, token, modelID, reqStream)
 		return req, body, err

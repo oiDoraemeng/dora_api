@@ -398,7 +398,7 @@ func anthropicImageToDataURI(src *AnthropicImageSource) string {
 	if mediaType == "" {
 		mediaType = "image/png"
 	}
-	return "data:" + mediaType + ";base64," + src.Data
+	return Base64DataURI(src.Data, mediaType)
 }
 
 // convertToolResultOutput extracts text and image content from a tool_result

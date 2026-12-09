@@ -742,6 +742,9 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 	defer func() { _ = resp.Body.Close() }()
 
 	// 处理重试耗尽的情况
+	if failure := s.parameterCapabilityHTTPFailover(c, account, resp); failure != nil {
+		return nil, failure
+	}
 	if resp.StatusCode >= 400 && s.shouldRetryUpstreamError(account, resp.StatusCode) {
 		if s.shouldFailoverUpstreamError(resp.StatusCode) {
 			respBody, _ := s.readUpstreamErrorBody(resp)
@@ -1088,6 +1091,12 @@ func (s *GatewayService) isStickyAccountUpstreamRestricted(ctx context.Context, 
 // 处理并触发账号侧副作用，其余按 403；同时登记 stream_error 运维记录。
 func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rawData, model string, outputStarted bool) *UpstreamFailoverError {
 	body := []byte(rawData)
+	if !outputStarted && s.accountRepo != nil && isUpstreamParameterCapabilityError(http.StatusBadRequest, body) {
+		message := sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(body))
+		setOpsUpstreamError(c, http.StatusBadRequest, message, "")
+		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{AccountID: account.ID, Platform: account.Platform, UpstreamStatusCode: http.StatusBadRequest, Kind: "failover", Message: message})
+		return newParameterCapabilityFailover(http.StatusBadRequest, resp.Header, body)
+	}
 	semanticStatus := http.StatusForbidden
 	if !outputStarted && gjson.GetBytes(body, "error.type").String() == "overloaded_error" {
 		semanticStatus = 529

@@ -51,28 +51,30 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 		return nil, fmt.Errorf("adapt responses client tools: %w", err)
 	}
 
-	// 2. Parse Responses request
-	var responsesReq apicompat.ResponsesRequest
-	if err := json.Unmarshal(adaptedBody, &responsesReq); err != nil {
-		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
-		return nil, fmt.Errorf("parse responses request: %w", err)
-	}
-	originalModel := responsesReq.Model
+	// Resolve and clean removed fields before typed protocol conversion.
+	originalModel := gjson.GetBytes(adaptedBody, "model").String()
 	if strings.TrimSpace(originalModel) == "" {
 		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return nil, fmt.Errorf("missing model in request")
 	}
-	clientStream := responsesReq.Stream
 
 	// 3. Convert Responses → Anthropic
 	// Resolve the mapped model before choosing its thinking/tool protocol.
 	billingModel := resolveOpenAIForwardModel(account, originalModel, defaultMappedModel)
 	upstreamModel := normalizeOpenAIModelForUpstream(account, billingModel)
-	if err := validateClaude55Request(body, upstreamModel); err != nil {
+	validationBody, _ := adaptClaude55Request(adaptedBody, upstreamModel)
+	validationBody = normalizeClaudeSamplingCompatibility(validationBody, upstreamModel, gatewayAnthropicAPIVersion(c, account, true))
+	if err := validateClaude55Request(validationBody, upstreamModel); err != nil {
 		MarkClientErrorForRewrite(c)
 		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
+	var responsesReq apicompat.ResponsesRequest
+	if err := json.Unmarshal(validationBody, &responsesReq); err != nil {
+		writeResponsesError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+		return nil, fmt.Errorf("parse responses request: %w", err)
+	}
+	clientStream := responsesReq.Stream
 	responsesReq.Model = upstreamModel
 	anthropicReq, err := apicompat.ResponsesToAnthropicRequest(&responsesReq)
 	if err != nil {

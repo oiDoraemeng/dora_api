@@ -100,6 +100,16 @@ func LastUsedAt(v time.Time) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldLastUsedAt, v))
 }
 
+// InputUsageCorrectionEnabled applies equality check predicate on the "input_usage_correction_enabled" field. It's identical to InputUsageCorrectionEnabledEQ.
+func InputUsageCorrectionEnabled(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldInputUsageCorrectionEnabled, v))
+}
+
+// InputUsageAllowancePercent applies equality check predicate on the "input_usage_allowance_percent" field. It's identical to InputUsageAllowancePercentEQ.
+func InputUsageAllowancePercent(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldInputUsageAllowancePercent, v))
+}
+
 // Quota applies equality check predicate on the "quota" field. It's identical to QuotaEQ.
 func Quota(v float64) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldQuota, v))
@@ -603,6 +613,56 @@ func IPBlacklistIsNil() predicate.APIKey {
 // IPBlacklistNotNil applies the NotNil predicate on the "ip_blacklist" field.
 func IPBlacklistNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldIPBlacklist))
+}
+
+// InputUsageCorrectionEnabledEQ applies the EQ predicate on the "input_usage_correction_enabled" field.
+func InputUsageCorrectionEnabledEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldInputUsageCorrectionEnabled, v))
+}
+
+// InputUsageCorrectionEnabledNEQ applies the NEQ predicate on the "input_usage_correction_enabled" field.
+func InputUsageCorrectionEnabledNEQ(v bool) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldInputUsageCorrectionEnabled, v))
+}
+
+// InputUsageAllowancePercentEQ applies the EQ predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldInputUsageAllowancePercent, v))
+}
+
+// InputUsageAllowancePercentNEQ applies the NEQ predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentNEQ(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldInputUsageAllowancePercent, v))
+}
+
+// InputUsageAllowancePercentIn applies the In predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldInputUsageAllowancePercent, vs...))
+}
+
+// InputUsageAllowancePercentNotIn applies the NotIn predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentNotIn(vs ...int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldInputUsageAllowancePercent, vs...))
+}
+
+// InputUsageAllowancePercentGT applies the GT predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentGT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldInputUsageAllowancePercent, v))
+}
+
+// InputUsageAllowancePercentGTE applies the GTE predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentGTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldInputUsageAllowancePercent, v))
+}
+
+// InputUsageAllowancePercentLT applies the LT predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentLT(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldInputUsageAllowancePercent, v))
+}
+
+// InputUsageAllowancePercentLTE applies the LTE predicate on the "input_usage_allowance_percent" field.
+func InputUsageAllowancePercentLTE(v int) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldInputUsageAllowancePercent, v))
 }
 
 // QuotaEQ applies the EQ predicate on the "quota" field.

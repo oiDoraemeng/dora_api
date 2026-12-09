@@ -131,7 +131,7 @@ func (w *requestedModelWriter) writeSSEEvents() {
 			payload = modelresponse.RewriteSSE(payload, w.model)
 		}
 		if service.ShouldRewriteClientError(w.c) {
-			payload = clienterror.RewriteSSE(payload)
+			payload = clienterror.RewriteSSEWithCode(payload, service.UpstreamRoutingErrorCode(w.c))
 		}
 		_, w.err = w.ResponseWriter.Write(payload)
 		w.pending = w.pending[end:]
@@ -151,7 +151,7 @@ func (w *requestedModelWriter) finish() {
 			payload = modelresponse.RewriteSSE(payload, w.model)
 		}
 		if service.ShouldRewriteClientError(w.c) {
-			payload = clienterror.RewriteSSE(payload)
+			payload = clienterror.RewriteSSEWithCode(payload, service.UpstreamRoutingErrorCode(w.c))
 		}
 	} else {
 		payload = w.rewriteJSON(payload)
@@ -165,7 +165,7 @@ func (w *requestedModelWriter) rewriteJSON(payload []byte) []byte {
 		payload = modelresponse.Rewrite(payload, w.model)
 	}
 	if service.ShouldRewriteClientError(w.c) {
-		payload = clienterror.Rewrite(payload)
+		payload = clienterror.RewriteWithCode(payload, service.UpstreamRoutingErrorCode(w.c))
 	}
 	return payload
 }

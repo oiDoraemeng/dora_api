@@ -26,7 +26,16 @@ export async function updateApiKeyGroup(id: number, groupId: number | null): Pro
   return data
 }
 
+export async function updateInputUsage(id: number, enabled: boolean, allowance: number): Promise<UpdateApiKeyGroupResult> {
+  const { data } = await apiClient.put<UpdateApiKeyGroupResult>(`/admin/api-keys/${id}`, {
+    input_usage_correction_enabled: enabled,
+    input_usage_allowance_percent: allowance
+  })
+  return data
+}
+
 export const apiKeysAPI = {
+  updateInputUsage,
   updateApiKeyGroup
 }
 

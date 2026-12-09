@@ -57,6 +57,8 @@ func (APIKey) Fields() []ent.Field {
 		field.JSON("ip_blacklist", []string{}).
 			Optional().
 			Comment("Blocked IPs/CIDRs"),
+		field.Bool("input_usage_correction_enabled").Default(false),
+		field.Int("input_usage_allowance_percent").Default(100).Min(0).Max(10000),
 
 		// ========== Quota fields ==========
 		// Quota limit in USD (0 = unlimited)

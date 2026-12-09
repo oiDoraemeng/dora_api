@@ -499,9 +499,13 @@ type OpsUpstreamErrorEvent struct {
 	Scope  string `json:"scope,omitempty"`
 	Reason string `json:"reason,omitempty"`
 
-	Message      string              `json:"message,omitempty"`
-	Detail       string              `json:"detail,omitempty"`
-	RequestShape *GeminiRequestShape `json:"request_shape,omitempty"`
+	Message                string                         `json:"message,omitempty"`
+	Detail                 string                         `json:"detail,omitempty"`
+	RequestShape           *GeminiRequestShape            `json:"request_shape,omitempty"`
+	ProviderErrorCode      string                         `json:"provider_error_code,omitempty"`
+	ProviderErrorType      string                         `json:"provider_error_type,omitempty"`
+	ProviderErrorParam     string                         `json:"provider_error_param,omitempty"`
+	ValidationRequestShape *GatewayValidationRequestShape `json:"validation_request_shape,omitempty"`
 
 	// ReportedHeaders are the request headers this attempt sent upstream that
 	// were produced by header-override variables ({{user_id}} etc.), keyed by
@@ -528,6 +532,7 @@ func appendOpsUpstreamError(c *gin.Context, ev OpsUpstreamErrorEvent) {
 	if c == nil {
 		return
 	}
+	attachGatewayValidationObservation(c, &ev)
 	if ev.AtUnixMs <= 0 {
 		ev.AtUnixMs = time.Now().UnixMilli()
 	}

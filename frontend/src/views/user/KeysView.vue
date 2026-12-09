@@ -745,6 +745,7 @@
           </div>
         </div>
 
+        <InputUsageCorrectionFields v-if="authStore.isAdmin" v-model:enabled="formData.input_usage_correction_enabled" v-model:allowance="formData.input_usage_allowance_percent" :disabled="submitting" />
         <!-- Rate Limit Section -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
@@ -1213,6 +1214,8 @@
 	import { ref, reactive, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import InputUsageCorrectionFields from '@/components/keys/InputUsageCorrectionFields.vue'
 	import { useOnboardingStore } from '@/stores/onboarding'
 	import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -1270,6 +1273,7 @@ interface GroupOption {
 }
 
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const onboardingStore = useOnboardingStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 
@@ -1442,6 +1446,8 @@ const setGroupButtonRef = (keyId: number, el: Element | ComponentPublicInstance 
 }
 
 const formData = ref({
+  input_usage_correction_enabled: false,
+  input_usage_allowance_percent: 100,
   name: '',
   group_id: null as number | null,
   status: 'active' as 'active' | 'inactive',
@@ -1720,6 +1726,8 @@ const editKey = (key: ApiKey) => {
   const hasIPRestriction = (key.ip_whitelist?.length > 0) || (key.ip_blacklist?.length > 0)
   const hasExpiration = !!key.expires_at
   formData.value = {
+    input_usage_correction_enabled: key.input_usage_correction_enabled ?? false,
+    input_usage_allowance_percent: key.input_usage_allowance_percent ?? 100,
     name: key.name,
     group_id: key.group_id,
     status: key.status === 'quota_exhausted' || key.status === 'expired' ? 'inactive' : key.status,
@@ -1873,10 +1881,19 @@ const handleSubmit = async () => {
     rate_limit_7d: formData.value.rate_limit_7d && formData.value.rate_limit_7d > 0 ? formData.value.rate_limit_7d : 0,
   } : { rate_limit_5h: 0, rate_limit_1d: 0, rate_limit_7d: 0 }
 
+  const inputUsagePolicy = authStore.isAdmin ? {
+    input_usage_correction_enabled: formData.value.input_usage_correction_enabled,
+    input_usage_allowance_percent: formData.value.input_usage_allowance_percent
+  } : undefined
+  if (inputUsagePolicy && (!Number.isInteger(inputUsagePolicy.input_usage_allowance_percent) || inputUsagePolicy.input_usage_allowance_percent < 0 || inputUsagePolicy.input_usage_allowance_percent > 10000)) {
+    appStore.showError(t('keys.inputUsageCorrection.invalid'))
+    return
+  }
   submitting.value = true
   try {
     if (showEditModal.value && selectedKey.value) {
       const updates: UpdateApiKeyRequest = {
+        ...inputUsagePolicy,
         name: formData.value.name,
         group_id: formData.value.group_id,
         ip_whitelist: ipWhitelist,
@@ -1902,7 +1919,8 @@ const handleSubmit = async () => {
         ipBlacklist,
         quota,
         expiresInDays,
-        rateLimitData
+        rateLimitData,
+        ...(inputUsagePolicy ? [inputUsagePolicy] : [])
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
       // Only advance tour if active, on submit step, and creation succeeded
@@ -1946,6 +1964,8 @@ const closeModals = () => {
   showEditModal.value = false
   selectedKey.value = null
   formData.value = {
+    input_usage_correction_enabled: false,
+    input_usage_allowance_percent: 100,
     name: '',
     group_id: null,
     status: 'active',

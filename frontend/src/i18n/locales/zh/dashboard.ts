@@ -66,6 +66,7 @@ export default {
 
   // API Keys
   keys: {
+    inputUsageCorrection: { title: '输入用量检测与矫正', allowance: '允许超出比例', description: '输入总量（含缓存）超过估算上限的 {factor} 倍时才矫正；优先缩减缓存，输出不变。图片、文件及远程缓存等无法完整估算的请求跳过。', invalid: '允许超出比例须为 0–10000 的整数。' },
     title: 'API 密钥',
     description: '管理您的 API 密钥和访问令牌',
     searchPlaceholder: '搜索名称或Key...',

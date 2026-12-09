@@ -310,6 +310,9 @@ func (s *OpenAIGatewayService) shouldFailoverUpstreamError(statusCode int) bool 
 }
 
 func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Account, statusCode int, upstreamMsg string, upstreamBody []byte) bool {
+	if _, invalid := openAIEncryptedStateErrorBody(statusCode, upstreamBody); invalid {
+		return false
+	}
 	if isOpenAIAccountContentPolicyRejection(account, statusCode, upstreamBody) {
 		return false
 	}
@@ -321,6 +324,10 @@ func (s *OpenAIGatewayService) shouldFailoverOpenAIUpstreamResponse(account *Acc
 	}
 	if isOpenAIContextWindowError(upstreamMsg, upstreamBody) {
 		return false
+	}
+	if s != nil && s.accountRepo != nil && account != nil && account.IsOpenAICompatible() &&
+		isUpstreamParameterCapabilityError(statusCode, upstreamBody) {
+		return true
 	}
 	if isOpenAIHTTPUpstreamAccessStateError(statusCode, upstreamMsg, upstreamBody) {
 		return true
@@ -390,6 +397,9 @@ func newOpenAIUpstreamFailoverError(
 	upstreamMsg string,
 	retryableOnSameAccount bool,
 ) *UpstreamFailoverError {
+	if isUpstreamParameterCapabilityError(statusCode, responseBody) {
+		return newParameterCapabilityFailover(statusCode, responseHeaders, responseBody)
+	}
 	requestScopedCapacity := isOpenAIRequestScopedCapacityShed(upstreamMsg, responseBody)
 	failoverErr := &UpstreamFailoverError{
 		StatusCode:             statusCode,
@@ -594,7 +604,12 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
 	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
+	captureGatewayValidationFailure(c, account, resp, body)
+	if err, handled := writeOpenAIEncryptedStateError(c, account, resp.StatusCode, resp.Header, body, nil); handled {
+		return nil, err
+	}
 	if isOpenAIAccountContentPolicyRejection(account, resp.StatusCode, body) {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 		setOpsUpstreamError(c, resp.StatusCode, message, truncateString(string(body), 2048))
 		writeOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
@@ -699,6 +714,7 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		"upstream_error",
 		"Upstream request failed",
 	); matched {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		MarkResponseCommitted(c)
 		c.JSON(status, gin.H{
 			"error": gin.H{
@@ -857,7 +873,12 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
 	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
+	captureGatewayValidationFailure(c, account, resp, body)
+	if err, handled := writeOpenAIEncryptedStateError(c, account, resp.StatusCode, resp.Header, body, writeError); handled {
+		return nil, err
+	}
 	if isOpenAIAccountContentPolicyRejection(account, resp.StatusCode, body) {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		message := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 		if message == "" {
 			message = "Request blocked by upstream content policy"
@@ -920,6 +941,7 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		c, account.Platform, resp.StatusCode, body,
 		http.StatusBadGateway, "api_error", "Upstream request failed",
 	); matched {
+		SetUpstreamRoutingErrorCode(c, resp.StatusCode, body)
 		MarkResponseCommitted(c)
 		writeError(c, status, errType, errMsg)
 		if upstreamMsg == "" {

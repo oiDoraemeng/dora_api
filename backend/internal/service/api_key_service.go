@@ -65,11 +65,12 @@ const (
 // 若编辑 Key 时无条件整行回写，并发累计的配额与限流计数就会被旧快照覆盖。
 // 因此调用方必须显式声明要改的列。
 type APIKeyUpdateFields struct {
-	Name      bool
-	Status    bool
-	Quota     bool
-	GroupID   bool
-	ExpiresAt bool
+	InputUsageCorrection bool
+	Name                 bool
+	Status               bool
+	Quota                bool
+	GroupID              bool
+	ExpiresAt            bool
 	// QuotaUsed 仅供"重置配额用量"路径声明；常规计费走 IncrementQuotaUsed。
 	QuotaUsed bool
 	// RateLimits 覆盖 rate_limit_5h / _1d / _7d 三个阈值。
@@ -215,11 +216,13 @@ type APIKeyAuthCacheInvalidator interface {
 
 // CreateAPIKeyRequest 创建API Key请求
 type CreateAPIKeyRequest struct {
-	Name        string   `json:"name"`
-	GroupID     *int64   `json:"group_id"`
-	CustomKey   *string  `json:"custom_key"`   // 可选的自定义key
-	IPWhitelist []string `json:"ip_whitelist"` // IP 白名单
-	IPBlacklist []string `json:"ip_blacklist"` // IP 黑名单
+	InputUsageCorrectionEnabled *bool    `json:"input_usage_correction_enabled,omitempty"`
+	InputUsageAllowancePercent  *int     `json:"input_usage_allowance_percent,omitempty"`
+	Name                        string   `json:"name"`
+	GroupID                     *int64   `json:"group_id"`
+	CustomKey                   *string  `json:"custom_key"`   // 可选的自定义key
+	IPWhitelist                 []string `json:"ip_whitelist"` // IP 白名单
+	IPBlacklist                 []string `json:"ip_blacklist"` // IP 黑名单
 
 	// Quota fields
 	Quota         float64 `json:"quota"`           // Quota limit in USD (0 = unlimited)
@@ -233,11 +236,13 @@ type CreateAPIKeyRequest struct {
 
 // UpdateAPIKeyRequest 更新API Key请求
 type UpdateAPIKeyRequest struct {
-	Name        *string   `json:"name"`
-	GroupID     *int64    `json:"group_id"`
-	Status      *string   `json:"status"`
-	IPWhitelist *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
-	IPBlacklist *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
+	InputUsageCorrectionEnabled *bool     `json:"input_usage_correction_enabled,omitempty"`
+	InputUsageAllowancePercent  *int      `json:"input_usage_allowance_percent,omitempty"`
+	Name                        *string   `json:"name"`
+	GroupID                     *int64    `json:"group_id"`
+	Status                      *string   `json:"status"`
+	IPWhitelist                 *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
+	IPBlacklist                 *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
 
 	// Quota fields
 	Quota           *float64   `json:"quota"`       // Quota limit in USD (nil = no change, 0 = unlimited)
@@ -260,6 +265,9 @@ func validateAPIKeyLimit(v float64) error {
 }
 
 func validateCreateAPIKeyRequest(req CreateAPIKeyRequest) error {
+	if err := validateInputUsageAllowance(req.InputUsageAllowancePercent); err != nil {
+		return err
+	}
 	for _, v := range []float64{req.Quota, req.RateLimit5h, req.RateLimit1d, req.RateLimit7d} {
 		if err := validateAPIKeyLimit(v); err != nil {
 			return err
@@ -272,6 +280,9 @@ func validateCreateAPIKeyRequest(req CreateAPIKeyRequest) error {
 }
 
 func validateUpdateAPIKeyRequest(req UpdateAPIKeyRequest) error {
+	if err := validateInputUsageAllowance(req.InputUsageAllowancePercent); err != nil {
+		return err
+	}
 	for _, v := range []*float64{req.Quota, req.RateLimit5h, req.RateLimit1d, req.RateLimit7d} {
 		if v != nil {
 			if err := validateAPIKeyLimit(*v); err != nil {
@@ -584,6 +595,14 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		RateLimit7d: req.RateLimit7d,
 	}
 
+	apiKey.InputUsageAllowancePercent = 100
+	if req.InputUsageCorrectionEnabled != nil {
+		apiKey.InputUsageCorrectionEnabled = *req.InputUsageCorrectionEnabled
+	}
+	if req.InputUsageAllowancePercent != nil {
+		apiKey.InputUsageAllowancePercent = *req.InputUsageAllowancePercent
+	}
+
 	// Set expiration time if specified
 	if req.ExpiresInDays != nil && *req.ExpiresInDays > 0 {
 		expiresAt := time.Now().AddDate(0, 0, *req.ExpiresInDays)
@@ -823,6 +842,14 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	// fields 只登记本次请求真正要改的列。quota_used 与 usage_5h/1d/7d 由计费热路径
 	// 原子递增，除非用户显式点了"重置"，否则这里不用快照把它们写回去。
 	var fields APIKeyUpdateFields
+	if req.InputUsageCorrectionEnabled != nil {
+		apiKey.InputUsageCorrectionEnabled = *req.InputUsageCorrectionEnabled
+		fields.InputUsageCorrection = true
+	}
+	if req.InputUsageAllowancePercent != nil {
+		apiKey.InputUsageAllowancePercent = *req.InputUsageAllowancePercent
+		fields.InputUsageCorrection = true
+	}
 	// 下面若干分支会顺带把 Status 改回 active（配额扩容、清除过期等），
 	// 所以用原始值比对来决定是否写 status，而不是只看 req.Status。
 	originalStatus := apiKey.Status

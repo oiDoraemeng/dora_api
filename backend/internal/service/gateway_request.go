@@ -761,13 +761,10 @@ func adaptClaude55Request(body []byte, targetModel string) ([]byte, bool) {
 			out, changed = next, true
 		}
 	}
-	if claude.IsSonnet55(targetModel) || claude.IsHaiku55(targetModel) {
-		for _, field := range []string{"temperature", "top_p", "top_k"} {
-			// Keep malformed values for validation rather than hiding bad types.
-			if gjson.GetBytes(out, field).Type == gjson.Number {
-				drop(field)
-			}
-		}
+	// Every 5.5 migration guide instructs callers to omit all sampling fields.
+	// Clean before typed protocol conversion as well as at the final wire boundary.
+	for _, field := range []string{"temperature", "top_p", "top_k"} {
+		drop(field)
 	}
 	effort := gjson.GetBytes(out, "output_config.effort").String()
 	highEffort := effort == "xhigh" || effort == "max"
@@ -800,6 +797,9 @@ func adaptClaude55Request(body []byte, targetModel string) ([]byte, bool) {
 	if gjson.GetBytes(out, "thinking.type").String() == "between_tools" {
 		drop("thinking.display")
 		drop("thinking.block_binding")
+	}
+	if gjson.GetBytes(out, "thinking.type").String() == "disabled" {
+		drop("thinking.display")
 	}
 	return out, changed
 }

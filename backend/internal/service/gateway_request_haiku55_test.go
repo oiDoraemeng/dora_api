@@ -107,7 +107,7 @@ func TestMappedHaiku55MessagesForwardAdaptsPayload(t *testing.T) {
 
 func TestForwardMappedClaude55ValidationMarksClientErrorForRewrite(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	body := []byte(`{"model":"public-model","temperature":"0.5","messages":[{"role":"user","content":"hi"}]}`)
+	body := []byte(`{"model":"public-model","tool_choice":{"type":"any"},"messages":[{"role":"user","content":"hi"}]}`)
 	parsed, err := ParseGatewayRequest(NewRequestBodyRef(body), PlatformAnthropic)
 	require.NoError(t, err)
 
@@ -117,12 +117,12 @@ func TestForwardMappedClaude55ValidationMarksClientErrorForRewrite(t *testing.T)
 		Platform: PlatformAnthropic,
 		Type:     AccountTypeAPIKey,
 		Credentials: map[string]any{
-			"model_mapping": map[string]any{"public-model": "claude-haiku-5-5"},
+			"model_mapping": map[string]any{"public-model": "claude-opus-5-5"},
 		},
 	}
 
 	_, err = (&GatewayService{}).Forward(context.Background(), c, account, parsed)
-	require.ErrorContains(t, err, "claude-haiku-5-5")
+	require.ErrorContains(t, err, "claude-opus-5-5")
 	require.True(t, ShouldRewriteClientError(c))
-	require.Contains(t, recorder.Body.String(), "claude-haiku-5-5")
+	require.Contains(t, recorder.Body.String(), "claude-opus-5-5")
 }

@@ -44,6 +44,10 @@
             </div>
             <div class="flex items-center gap-1"><span>{{ t('admin.users.columns.created') }}: {{ formatDateTime(key.created_at) }}</span></div>
           </div>
+          <div class="mt-3 space-y-2">
+            <InputUsageCorrectionFields v-model:enabled="key.input_usage_correction_enabled" v-model:allowance="key.input_usage_allowance_percent" :disabled="updatingKeyIds.has(key.id)" />
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="updatingKeyIds.has(key.id)" @click="saveInputUsage(key)">{{ t('common.save') }}</button>
+          </div>
         </div>
       </div>
     </div>
@@ -113,6 +117,7 @@ import { adminAPI } from '@/api/admin'
 import { formatDateTime } from '@/utils/format'
 import type { AdminUser, AdminGroup, ApiKey } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import InputUsageCorrectionFields from '@/components/keys/InputUsageCorrectionFields.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 
@@ -121,7 +126,21 @@ const emit = defineEmits(['close'])
 const { t } = useI18n()
 const appStore = useAppStore()
 
-const apiKeys = ref<ApiKey[]>([])
+type ManagedApiKey = ApiKey & { input_usage_correction_enabled: boolean; input_usage_allowance_percent: number }
+const apiKeys = ref<ManagedApiKey[]>([])
+const managedKey = (key: ApiKey): ManagedApiKey => ({ ...key, input_usage_correction_enabled: key.input_usage_correction_enabled ?? false, input_usage_allowance_percent: key.input_usage_allowance_percent ?? 100 })
+const saveInputUsage = async (key: ManagedApiKey) => {
+  if (!Number.isInteger(key.input_usage_allowance_percent) || key.input_usage_allowance_percent < 0 || key.input_usage_allowance_percent > 10000) { appStore.showError(t('keys.inputUsageCorrection.invalid')); return }
+  updatingKeyIds.value.add(key.id)
+  try {
+    const result = await adminAPI.apiKeys.updateInputUsage(key.id, key.input_usage_correction_enabled, key.input_usage_allowance_percent)
+    const idx = apiKeys.value.findIndex(item => item.id === key.id)
+    if (idx >= 0) apiKeys.value[idx] = managedKey(result.api_key)
+    appStore.showSuccess(t('keys.keyUpdatedSuccess'))
+  } catch { appStore.showError(t('keys.failedToSave')) }
+  finally { updatingKeyIds.value.delete(key.id) }
+}
+
 const allGroups = ref<AdminGroup[]>([])
 const loading = ref(false)
 let requestVersion = 0
@@ -162,7 +181,7 @@ const load = async () => {
   groupButtonRefs.value.clear()
   try {
     const res = await adminAPI.users.getUserApiKeys(props.user.id)
-    if (version === requestVersion) apiKeys.value = res.items || []
+    if (version === requestVersion) apiKeys.value = (res.items || []).map(managedKey)
   } catch (error) {
     if (version !== requestVersion) return
     console.error('Failed to load API keys:', error)
@@ -216,7 +235,7 @@ const changeGroup = async (key: ApiKey, newGroupId: number | null) => {
     // Update local data
     const idx = apiKeys.value.findIndex((k) => k.id === key.id)
     if (idx !== -1) {
-      apiKeys.value[idx] = result.api_key
+      apiKeys.value[idx] = managedKey(result.api_key)
     }
     if (result.auto_granted_group_access && result.granted_group_name) {
       appStore.showSuccess(t('admin.users.groupChangedWithGrant', { group: result.granted_group_name }))

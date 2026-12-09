@@ -66,6 +66,7 @@ export default {
 
   // API Keys
   keys: {
+    inputUsageCorrection: { title: 'Input usage detection and correction', allowance: 'Allowed excess', description: 'Correct total input, including cache, only above {factor} times the estimated maximum. Reduce cache first; preserve output. Skip images, files and remote context that cannot be fully estimated.', invalid: 'Allowed excess must be an integer from 0 to 10000.' },
     title: 'API Keys',
     description: 'Manage your API keys and access tokens',
     searchPlaceholder: 'Search name or key...',

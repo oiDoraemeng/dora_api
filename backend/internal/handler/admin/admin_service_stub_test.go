@@ -791,6 +791,22 @@ func (s *stubAdminService) AdminResetAPIKeyRateLimitUsage(ctx context.Context, k
 	return nil, service.ErrAPIKeyNotFound
 }
 
+func (s *stubAdminService) AdminUpdateAPIKeyInputUsage(_ context.Context, keyID int64, enabled *bool, allowance *int) (*service.APIKey, error) {
+	for i := range s.apiKeys {
+		if s.apiKeys[i].ID == keyID {
+			if enabled != nil {
+				s.apiKeys[i].InputUsageCorrectionEnabled = *enabled
+			}
+			if allowance != nil {
+				s.apiKeys[i].InputUsageAllowancePercent = *allowance
+			}
+			key := s.apiKeys[i]
+			return &key, nil
+		}
+	}
+	return nil, service.ErrAPIKeyNotFound
+}
+
 func (s *stubAdminService) ResetAccountQuota(ctx context.Context, id int64) error {
 	return nil
 }
