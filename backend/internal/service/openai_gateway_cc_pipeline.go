@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
@@ -18,6 +19,40 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 )
+
+var errOpenAIStreamDataIntervalTimeout = errors.New("stream data interval timeout")
+
+type openAIStreamIdleReader struct {
+	io.ReadCloser
+	interval time.Duration
+	timedOut atomic.Bool
+}
+
+func (r *openAIStreamIdleReader) Read(p []byte) (int, error) {
+	var state atomic.Uint32
+	timer := time.AfterFunc(r.interval, func() {
+		if state.CompareAndSwap(0, 2) {
+			r.timedOut.Store(true)
+			_ = r.ReadCloser.Close()
+		}
+	})
+	n, err := r.ReadCloser.Read(p)
+	state.CompareAndSwap(0, 1)
+	timer.Stop()
+	if state.Load() == 2 || r.timedOut.Load() {
+		return n, errOpenAIStreamDataIntervalTimeout
+	}
+	return n, err
+}
+
+// Bound blocked reads without moving scanner callbacks or response writes to
+// another goroutine. This preserves flush batching and cancellation behavior.
+func (s *OpenAIGatewayService) withOpenAIStreamIdleTimeout(body io.ReadCloser) io.ReadCloser {
+	if s == nil || s.cfg == nil || s.cfg.Gateway.StreamDataIntervalTimeout <= 0 {
+		return body
+	}
+	return &openAIStreamIdleReader{ReadCloser: body, interval: time.Duration(s.cfg.Gateway.StreamDataIntervalTimeout) * time.Second}
+}
 
 // 本文件收敛三个 CC（Chat Completions）forwarder 之间重复的 HTTP 管线与 SSE
 // 循环骨架（PR #3802 遗留项）：
@@ -313,7 +348,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 ) ccStreamScanState {
 	var st ccStreamScanState
 
-	scanner := s.newUpstreamSSEScanner(resp.Body)
+	scanner := s.newUpstreamSSEScanner(s.withOpenAIStreamIdleTimeout(resp.Body))
 	for scanner.Scan() {
 		line := scanner.Text()
 		payload, ok := extractOpenAISSEDataLine(line)

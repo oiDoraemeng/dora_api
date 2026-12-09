@@ -1214,6 +1214,77 @@ func TestBufferRawChatCompletions_RejectsOversizedResponse(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, rec.Code)
 }
 
+func TestStreamRawChatCompletions_DataIntervalTimeoutBeforeFirstChunkFailover(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cfg := rawChatCompletionsTestConfig()
+	cfg.Gateway.StreamDataIntervalTimeout = 1
+	cfg.Gateway.MaxLineSize = defaultMaxLineSize
+	svc := &OpenAIGatewayService{cfg: cfg}
+
+	body := []byte(`{"model":"gpt-5.4","messages":[{"role":"user","content":"hello"}],"stream":true}`)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
+
+	pr, pw := io.Pipe()
+	timer := time.AfterFunc(3*time.Second, func() {
+		_ = pw.Close()
+		_ = pr.Close()
+	})
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}, "x-request-id": []string{"rid_raw_timeout"}},
+		Body:       pr,
+	}
+
+	result, err := svc.streamRawChatCompletions(c, resp, rawChatCompletionsTestAccount(), "gpt-5.4", "gpt-5.4", "gpt-5.4", nil, nil, time.Now(), len(body))
+	timer.Stop()
+	_ = pw.Close()
+	_ = pr.Close()
+
+	require.Nil(t, result)
+	var failoverErr *UpstreamFailoverError
+	require.ErrorAs(t, err, &failoverErr)
+	require.False(t, c.Writer.Written())
+	require.Empty(t, rec.Body.String())
+}
+
+func TestStreamChatCompletionsAsResponses_DataIntervalTimeoutBeforeFirstChunkFailover(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	cfg := rawChatCompletionsTestConfig()
+	cfg.Gateway.StreamDataIntervalTimeout = 1
+	cfg.Gateway.MaxLineSize = defaultMaxLineSize
+	svc := &OpenAIGatewayService{cfg: cfg}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+
+	pr, pw := io.Pipe()
+	timer := time.AfterFunc(3*time.Second, func() {
+		_ = pw.Close()
+		_ = pr.Close()
+	})
+	resp := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}, "x-request-id": []string{"rid_fallback_timeout"}},
+		Body:       pr,
+	}
+
+	result, err := svc.streamChatCompletionsAsResponses(c, resp, rawChatCompletionsTestAccount(), "gpt-5.4", nil, nil, false, nil, "gpt-5.4", "gpt-5.4", nil, nil, time.Now())
+	timer.Stop()
+	_ = pw.Close()
+	_ = pr.Close()
+
+	require.Nil(t, result)
+	var failoverErr *UpstreamFailoverError
+	require.ErrorAs(t, err, &failoverErr)
+	require.False(t, c.Writer.Written())
+	require.Empty(t, rec.Body.String())
+}
+
 func rawChatCompletionsTestConfig() *config.Config {
 	return &config.Config{
 		Security: config.SecurityConfig{

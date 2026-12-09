@@ -316,7 +316,6 @@ func doUpstreamRequest(client *http.Client, req *http.Request, drainTimeouts ...
 		cancel()
 		return resp, err
 	}
-	accepted()
 	decompressResponseBody(resp)
 	resp.Body = &cancelOnCloseBody{ReadCloser: resp.Body, cancel: cancel}
 	if err := inputusage.CorrectResponse(req, resp); err != nil {

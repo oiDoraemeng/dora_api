@@ -330,7 +330,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		}
 		flushPending = false
 	}
-	scanner := s.newUpstreamSSEScanner(&flushBeforeUpstreamRead{r: resp.Body, flush: flushToClient})
+	scanner := s.newUpstreamSSEScanner(&flushBeforeUpstreamRead{r: s.withOpenAIStreamIdleTimeout(resp.Body), flush: flushToClient})
 	pendingLines := make([]string, 0, 8)
 	refusalDetector := newOpenAIChatSilentRefusalDetector(requestBodyLen)
 	var terminal openAIRawStreamTerminalState
@@ -415,6 +415,12 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 	}
 
 	scanErr := scanner.Err()
+	if errors.Is(scanErr, errOpenAIStreamDataIntervalTimeout) && !clientOutputStarted {
+		if s.rateLimitService != nil && c.Request != nil {
+			s.rateLimitService.HandleStreamTimeout(c.Request.Context(), account, originalModel)
+		}
+		return nil, s.newOpenAIStreamFailoverError(c, account, false, requestID, nil, "OpenAI raw chat stream data interval timeout")
+	}
 	if scanErr != nil && !errors.Is(scanErr, context.Canceled) && !errors.Is(scanErr, context.DeadlineExceeded) {
 		logger.L().Warn("openai chat_completions raw: stream read error",
 			zap.Error(scanErr),
