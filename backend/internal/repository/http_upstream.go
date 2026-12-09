@@ -310,12 +310,13 @@ func doUpstreamRequest(client *http.Client, req *http.Request, drainTimeouts ...
 	if len(drainTimeouts) > 0 {
 		drainTimeout = drainTimeouts[0]
 	}
-	ctx, cancel := pkghttputil.NewUpstreamAttemptContext(req.Context(), drainTimeout)
+	ctx, accepted, cancel := pkghttputil.NewUpstreamAttemptContext(req.Context(), drainTimeout)
 	resp, err := servertiming.Do(client, req.WithContext(ctx))
 	if err != nil {
 		cancel()
 		return resp, err
 	}
+	accepted()
 	decompressResponseBody(resp)
 	resp.Body = &cancelOnCloseBody{ReadCloser: resp.Body, cancel: cancel}
 	if err := inputusage.CorrectResponse(req, resp); err != nil {

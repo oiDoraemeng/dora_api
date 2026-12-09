@@ -13,7 +13,7 @@ func TestFableMythos52ResponsesAdaptiveThinking(t *testing.T) {
 			for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max", "none", "minimal", "invalid"} {
 				t.Run("effort="+effort, func(t *testing.T) {
 					out, err := ResponsesToAnthropicRequest(&ResponsesRequest{Model: model, Input: json.RawMessage(`"hello"`), Reasoning: &ResponsesReasoning{Effort: effort}})
-					if effort == "none" || effort == "minimal" || effort == "invalid" {
+					if effort == "none" || effort == "invalid" {
 						require.ErrorContains(t, err, "reasoning effort")
 						return
 					}
@@ -24,6 +24,9 @@ func TestFableMythos52ResponsesAdaptiveThinking(t *testing.T) {
 					want := effort
 					if want == "" {
 						want = "high"
+					}
+					if want == "minimal" {
+						want = "low"
 					}
 					require.Equal(t, want, out.OutputConfig.Effort)
 				})

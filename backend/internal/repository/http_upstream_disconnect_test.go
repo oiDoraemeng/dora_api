@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/upstreamctx"
+	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 )
 
 func TestUpstreamDisconnectCancelsHeaderWait(t *testing.T) {
@@ -21,7 +21,7 @@ func TestUpstreamDisconnectCancelsHeaderWait(t *testing.T) {
 	defer server.Close()
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, _ := http.NewRequestWithContext(upstreamctx.Detached(parent), http.MethodGet, server.URL, nil)
+	req, _ := http.NewRequestWithContext(pkghttputil.DetachUpstreamContext(parent), http.MethodGet, server.URL, nil)
 	finished := make(chan error, 1)
 	go func() {
 		resp, err := doUpstreamRequest(server.Client(), req)
@@ -59,7 +59,7 @@ func TestUpstreamDisconnectPreservesFinalUsageAfterHeaders(t *testing.T) {
 	defer server.Close()
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, _ := http.NewRequestWithContext(upstreamctx.Detached(parent), http.MethodGet, server.URL, nil)
+	req, _ := http.NewRequestWithContext(pkghttputil.DetachUpstreamContext(parent), http.MethodGet, server.URL, nil)
 	resp, err := doUpstreamRequest(server.Client(), req)
 	if err != nil {
 		close(finish)

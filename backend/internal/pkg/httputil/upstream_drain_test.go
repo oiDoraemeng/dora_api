@@ -11,8 +11,9 @@ import (
 func TestUpstreamDrainStartsOnlyAfterClientCancellation(t *testing.T) {
 	client, cancelClient := context.WithCancel(context.Background())
 	defer cancelClient()
-	upstream, release := NewUpstreamAttemptContext(DetachUpstreamContext(client), 30*time.Millisecond)
+	upstream, accepted, release := NewUpstreamAttemptContext(DetachUpstreamContext(client), 30*time.Millisecond)
 	defer release()
+	accepted()
 	time.Sleep(60 * time.Millisecond)
 	require.NoError(t, upstream.Err())
 	cancelClient()
@@ -32,8 +33,9 @@ func TestUpstreamDrainStartsOnlyAfterClientCancellation(t *testing.T) {
 func TestUpstreamDrainOverrideAndNestedDetachKeepOriginalSignal(t *testing.T) {
 	client, cancelClient := context.WithCancel(context.Background())
 	parent := DetachUpstreamContext(DetachUpstreamContext(client, 20*time.Millisecond))
-	upstream, release := NewUpstreamAttemptContext(parent, time.Second)
+	upstream, accepted, release := NewUpstreamAttemptContext(parent, time.Second)
 	defer release()
+	accepted()
 	cancelClient()
 	select {
 	case <-upstream.Done():
@@ -45,7 +47,7 @@ func TestUpstreamDrainOverrideAndNestedDetachKeepOriginalSignal(t *testing.T) {
 func TestUpstreamDrainReleaseDoesNotCancelCaller(t *testing.T) {
 	client, cancelClient := context.WithCancel(context.Background())
 	defer cancelClient()
-	upstream, release := NewUpstreamAttemptContext(DetachUpstreamContext(client), time.Second)
+	upstream, _, release := NewUpstreamAttemptContext(DetachUpstreamContext(client), time.Second)
 	release()
 	release()
 	require.ErrorIs(t, upstream.Err(), context.Canceled)

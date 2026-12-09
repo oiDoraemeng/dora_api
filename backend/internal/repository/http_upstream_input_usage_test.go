@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/inputusage"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/upstreamctx"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
@@ -42,7 +42,7 @@ func TestHTTPUpstreamInputUsageBeforeParsers(t *testing.T) {
 					ctx = inputusage.WithRequest(ctx, 9, 100, []byte(requestBody))
 				}
 				// Production forwarding detaches cancellation but must retain policy.
-				ctx = upstreamctx.Detached(ctx)
+				ctx = pkghttputil.DetachUpstreamContext(ctx)
 				request, err := http.NewRequestWithContext(ctx, http.MethodPost, upstream.URL+"/v1/messages", strings.NewReader(requestBody))
 				require.NoError(t, err)
 				response, err := NewHTTPUpstream(nil).Do(request, "", 42, 1)
