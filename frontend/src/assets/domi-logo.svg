@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 80" fill="none">
+  <defs>
+    <linearGradient id="cloud" x1="23" y1="9" x2="65" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#9af2ff"/>
+      <stop offset=".48" stop-color="#53d9f7"/>
+      <stop offset="1" stop-color="#36a8ef"/>
+    </linearGradient>
+    <linearGradient id="planet" x1="39" y1="26" x2="54" y2="49" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff2d6"/>
+      <stop offset="1" stop-color="#ffc98e"/>
+    </linearGradient>
+    <filter id="glow" x="0" y="0" width="88" height="80" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#2bb6ef" flood-opacity=".2"/>
+    </filter>
+  </defs>
+  <g filter="url(#glow)">
+    <path d="M28 30C28 18 37 10 48 10c12 0 22 9 23 21 9 1 15 8 15 17 0 10-8 18-18 18H25C13 66 4 58 4 47c0-10 8-18 18-18 2 0 4 0 6 1Z" fill="white" transform="translate(-1 -4) scale(.98)"/>
+    <path d="M28 29C28 18 36 10 47 10s20 9 20 21c10 0 17 7 17 16s-7 16-16 16H24C13 63 5 56 5 46c0-9 7-16 16-16 3 0 5 0 7 1" fill="url(#cloud)"/>
+    <path d="M34 33c-1-9 5-16 13-16 9 0 15 7 14 18 9-2 16 3 16 11s-6 11-13 11H26c-8 0-13-4-13-11s6-12 13-11l8 1" fill="#f5fdff"/>
+    <ellipse cx="46" cy="41" rx="12" ry="17" transform="rotate(35 46 41)" fill="url(#planet)"/>
+    <ellipse cx="46" cy="43" rx="21" ry="8" transform="rotate(-43 46 43)" stroke="white" stroke-width="3.4"/>
+    <path d="M38 61v6l-14 6M55 61v7l10 6" stroke="#6ccdf7" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="23" cy="73" r="3" fill="white" stroke="#58c8f4" stroke-width="1.6"/>
+    <circle cx="66" cy="74" r="3" fill="white" stroke="#58c8f4" stroke-width="1.6"/>
+  </g>
+</svg>

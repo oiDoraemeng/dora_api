@@ -27,6 +27,40 @@ export default {
       dragHint: '拖动咕嘎，转个角度看看',
       sectionEyebrow: '把复杂的连接留给我们'
     },
+    cloud: {
+      apiDocs: 'API 文档',
+      docsButton: '查看文档',
+      comingSoon: '即将开放',
+      navHome: '首页',
+      navAdvantages: '平台优势',
+      register: '注册',
+      toggleMenu: '展开或收起导航',
+      headlineStart: '连接全球大模型，',
+      headlineLead: '让',
+      headlineEnd: '更简单',
+      description: '稳定、快速、低成本的 API 中转服务，支持 OpenAI、Claude、Gemini 等主流模型，按需调用，轻松接入，让您的 AI 应用更强大！',
+      startConnecting: '立即接入',
+      noteLine1: '让 AI',
+      noteLine2: '触手可及！',
+      servicesLabel: 'DomiAPI 服务优势',
+      whyTitle: '为什么选择',
+      sloganLine1: '更低的成本，',
+      sloganLine2: '更强的 AI 能力！',
+      footerTagline: '连接全球大模型，让 AI 更简单',
+      benefits: {
+        speed: { title: '极速稳定', description: '全球均衡，稳定可靠' },
+        value: { title: '超高性价比', description: '多档额度，灵活选择' },
+        models: { title: '多模型支持', description: 'OpenAI / Claude / Gemini 等' },
+        security: { title: '安全可靠', description: '安全加密，数据无忧' },
+        support: { title: '专业服务', description: '7×24 小时技术支持' }
+      },
+      advantages: {
+        billing: { title: '灵活计费', description: '按量付费，节省成本' },
+        global: { title: '全球节点', description: '多地域可用，极速访问' },
+        simple: { title: '简单易用', description: '标准 OpenAI 接口，零门槛接入' },
+        reliable: { title: '安全保障', description: '高可用服务，服务稳定' }
+      }
+    },
     tags: {
       subscriptionToApi: '订阅转 API',
       stickySession: '会话保持',
@@ -56,16 +90,16 @@ export default {
     },
     // 解决方案区块
     solutions: {
-      title: '我们帮你解决',
-      subtitle: '简单三步，开始省心使用 AI'
+      title: '让模型接入更简单',
+      subtitle: '通过一个 API 网关管理密钥、分组、调度与用量。'
     },
     features: {
-      unifiedGateway: '一键接入',
-      unifiedGatewayDesc: '获取一个 API 密钥，即可调用所有已接入的 AI 模型，无需分别申请。',
-      multiAccount: '稳定可靠',
-      multiAccountDesc: '智能调度多个上游账号，自动切换和负载均衡，告别频繁报错。',
-      balanceQuota: '用多少付多少',
-      balanceQuotaDesc: '按实际使用量计费，支持设置配额上限，团队用量一目了然。'
+      unifiedGateway: '统一 API 入口',
+      unifiedGatewayDesc: '通过一个网关入口，调用控制台中已配置的上游模型。',
+      multiAccount: '智能调度与容灾',
+      multiAccountDesc: '按分组配置多个上游渠道，支持请求调度与异常自动切换。',
+      balanceQuota: '用量清晰可控',
+      balanceQuotaDesc: '集中查看 API 密钥用量，并结合平台配额管理消费。'
     },
     // 优势对比
     comparison: {
@@ -116,7 +150,7 @@ export default {
     // CTA 区块
     cta: {
       title: '准备好开始了吗？',
-      description: '注册即可获得免费试用额度，体验一站式 AI 服务',
+      description: '创建账号后即可在控制台配置模型渠道、分组与 API 密钥。',
       button: '免费注册'
     },
     footer: {

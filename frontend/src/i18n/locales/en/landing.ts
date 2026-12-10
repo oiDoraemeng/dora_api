@@ -27,6 +27,40 @@ export default {
       dragHint: 'Drag Gugu to turn her around',
       sectionEyebrow: 'Let us handle the connections'
     },
+    cloud: {
+      apiDocs: 'API Docs',
+      docsButton: 'View docs',
+      comingSoon: 'Coming soon',
+      navHome: 'Home',
+      navAdvantages: 'Why DomiAPI',
+      register: 'Sign up',
+      toggleMenu: 'Toggle navigation',
+      headlineStart: 'Connect leading models.',
+      headlineLead: 'Make',
+      headlineEnd: 'simple.',
+      description: 'Stable, fast, affordable API access to OpenAI, Claude, Gemini and more. Call models on demand, integrate with ease, and build more powerful AI applications.',
+      startConnecting: 'Start building',
+      noteLine1: 'Bring AI',
+      noteLine2: 'within reach!',
+      servicesLabel: 'DomiAPI service benefits',
+      whyTitle: 'Why choose',
+      sloganLine1: 'Lower costs,',
+      sloganLine2: 'more AI power!',
+      footerTagline: 'Connect leading models. Make AI simple.',
+      benefits: {
+        speed: { title: 'Fast & stable', description: 'Balanced traffic, reliable access' },
+        value: { title: 'Great value', description: 'Flexible quotas to fit your needs' },
+        models: { title: 'Multiple models', description: 'OpenAI / Claude / Gemini & more' },
+        security: { title: 'Secure access', description: 'Encrypted connections, protected data' },
+        support: { title: 'Expert support', description: '24/7 technical assistance' }
+      },
+      advantages: {
+        billing: { title: 'Flexible billing', description: 'Pay as you go and save' },
+        global: { title: 'Global nodes', description: 'Fast access across regions' },
+        simple: { title: 'Easy to integrate', description: 'Standard OpenAI API, simple setup' },
+        reliable: { title: 'Reliable service', description: 'High availability you can count on' }
+      }
+    },
     tags: {
       subscriptionToApi: 'Subscription to API',
       stickySession: 'Session Persistence',
@@ -56,16 +90,16 @@ export default {
     },
     // Solutions section
     solutions: {
-      title: 'We Solve These Problems',
-      subtitle: 'Three simple steps to stress-free AI access'
+      title: 'Model access, made simple',
+      subtitle: 'Manage keys, groups, routing, and usage through one API gateway.'
     },
     features: {
-      unifiedGateway: 'One-Click Access',
-      unifiedGatewayDesc: 'Get a single API key to call all connected AI models. No separate applications needed.',
-      multiAccount: 'Always Reliable',
-      multiAccountDesc: 'Smart routing across multiple upstream accounts with automatic failover. Say goodbye to errors.',
-      balanceQuota: 'Pay What You Use',
-      balanceQuotaDesc: 'Usage-based billing with quota limits. Full visibility into team consumption.'
+      unifiedGateway: 'Unified API endpoint',
+      unifiedGatewayDesc: 'Call upstream models configured in the console through one gateway endpoint.',
+      multiAccount: 'Routing and failover',
+      multiAccountDesc: 'Configure multiple upstream channels by group, with request routing and automatic failover.',
+      balanceQuota: 'Clear usage controls',
+      balanceQuotaDesc: 'Review API key usage in one place and manage consumption with platform quotas.'
     },
     // Comparison section
     comparison: {
@@ -116,7 +150,7 @@ export default {
     // CTA section
     cta: {
       title: 'Ready to Get Started?',
-      description: 'Sign up now and get free trial credits to experience seamless AI access',
+      description: 'Create an account, then configure model channels, groups, and API keys in the console.',
       button: 'Sign Up Free'
     },
     footer: {
