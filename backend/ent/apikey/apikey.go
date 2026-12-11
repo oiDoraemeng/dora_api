@@ -8,6 +8,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 const (
@@ -31,6 +32,10 @@ const (
 	FieldGroupID = "group_id"
 	// FieldGroupIds holds the string denoting the group_ids field in the database.
 	FieldGroupIds = "group_ids"
+	// FieldGroupRouting holds the string denoting the group_routing field in the database.
+	FieldGroupRouting = "group_routing"
+	// FieldMaxRateMultiplier holds the string denoting the max_rate_multiplier field in the database.
+	FieldMaxRateMultiplier = "max_rate_multiplier"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldLastUsedAt holds the string denoting the last_used_at field in the database.
@@ -109,6 +114,8 @@ var Columns = []string{
 	FieldName,
 	FieldGroupID,
 	FieldGroupIds,
+	FieldGroupRouting,
+	FieldMaxRateMultiplier,
 	FieldStatus,
 	FieldLastUsedAt,
 	FieldIPWhitelist,
@@ -159,6 +166,8 @@ var (
 	NameValidator func(string) error
 	// DefaultGroupIds holds the default value on creation for the "group_ids" field.
 	DefaultGroupIds []int64
+	// DefaultGroupRouting holds the default value on creation for the "group_routing" field.
+	DefaultGroupRouting domain.APIKeyGroupRouting
 	// DefaultStatus holds the default value on creation for the "status" field.
 	DefaultStatus string
 	// StatusValidator is a validator for the "status" field. It is called by the builders before save.
@@ -228,6 +237,11 @@ func ByName(opts ...sql.OrderTermOption) OrderOption {
 // ByGroupID orders the results by the group_id field.
 func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupID, opts...).ToFunc()
+}
+
+// ByMaxRateMultiplier orders the results by the max_rate_multiplier field.
+func ByMaxRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMaxRateMultiplier, opts...).ToFunc()
 }
 
 // ByStatus orders the results by the status field.

@@ -11,6 +11,8 @@ type APIKeyAuthSnapshot struct {
 	UserID                      int64                    `json:"user_id"`
 	GroupID                     *int64                   `json:"group_id,omitempty"`
 	GroupIDs                    []int64                  `json:"group_ids,omitempty"`
+	GroupRouting                APIKeyGroupRouting       `json:"group_routing"`
+	MaxRateMultiplier           *float64                 `json:"max_rate_multiplier,omitempty"`
 	Name                        string                   `json:"name"`
 	Status                      string                   `json:"status"`
 	IPWhitelist                 []string                 `json:"ip_whitelist,omitempty"`

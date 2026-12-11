@@ -24,57 +24,8 @@ func APIKeyAuthGoogle(apiKeyService *service.APIKeyService, cfg *config.Config) 
 // It is intended for Gemini native endpoints (/v1beta) to match Gemini SDK expectations.
 func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if rejectInvalidAuthAbuse(c, apiKeyService) {
-			abortWithGoogleError(c, 429, "Too many invalid authentication attempts; retry later")
-			return
-		}
-		if apiKeyHeadersTooLarge(c) {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			abortWithGoogleError(c, 401, "Invalid API key")
-			return
-		}
-		if v := strings.TrimSpace(c.Query("api_key")); v != "" {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectQueryAPIKeyDeprecated)
-			abortWithGoogleError(c, 400, "Query parameter api_key is deprecated. Use Authorization header or key instead.")
-			return
-		}
-		apiKeyString := extractAPIKeyForGoogle(c)
-		if apiKeyString == "" {
-			recordInvalidAuthFailure(c, apiKeyService)
-			if hasAPIKeyCredentialInput(c) {
-				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			} else {
-				MarkIngressRejected(c, IngressRejectAPIKeyRequired)
-			}
-			abortWithGoogleError(c, 401, "API key is required")
-			return
-		}
-		if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			abortWithGoogleError(c, 401, "Invalid API key")
-			return
-		}
-
-		apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
-		if err != nil {
-			if errors.Is(err, service.ErrAPIKeyNotFound) {
-				recordInvalidAuthFailure(c, apiKeyService)
-				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-				abortWithGoogleError(c, 401, "Invalid API key")
-				return
-			}
-			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
-				MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
-				abortWithGoogleError(c, 503, "API key authentication is temporarily unavailable")
-				return
-			}
-			if abortIfAPIKeyLookupClientGone(c, err) {
-				return
-			}
-			abortWithGoogleError(c, 500, "Failed to validate API key")
+		apiKey, authenticated := authenticatedGoogleAPIKey(c, apiKeyService)
+		if !authenticated {
 			return
 		}
 
@@ -116,6 +67,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			abortWithGoogleError(c, 401, "User account is not active")
 			return
 		}
+		if prepareSmartGroupRouting(c, apiKeyService, apiKey, cfg) {
+			return
+		}
 		var groupResolved bool
 		apiKey, groupResolved = resolveAPIKeyRequestGroup(c, apiKeyService, apiKey)
 		if !groupResolved {
@@ -154,7 +108,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			if !prepareAPIKeyInputUsage(c, apiKey) {
 				return
 			}
-			_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+			if service.GroupRoutingAttemptFromContext(c.Request.Context()) == nil {
+				_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+			}
 			c.Next()
 			return
 		}
@@ -230,7 +186,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 		if !prepareAPIKeyInputUsage(c, apiKey) {
 			return
 		}
-		_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+		if service.GroupRoutingAttemptFromContext(c.Request.Context()) == nil {
+			_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+		}
 		c.Next()
 	}
 }
@@ -283,4 +241,66 @@ func abortWithGoogleError(c *gin.Context, status int, message string) {
 		},
 	})
 	c.Abort()
+}
+
+func authenticatedGoogleAPIKey(c *gin.Context, apiKeyService *service.APIKeyService) (*service.APIKey, bool) {
+	if a := service.GroupRoutingAttemptFromContext(c.Request.Context()); a != nil {
+		return a.Request.Key, true
+	}
+
+	if rejectInvalidAuthAbuse(c, apiKeyService) {
+		abortWithGoogleError(c, 429, "Too many invalid authentication attempts; retry later")
+		return nil, false
+	}
+	if apiKeyHeadersTooLarge(c) {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		abortWithGoogleError(c, 401, "Invalid API key")
+		return nil, false
+	}
+	if v := strings.TrimSpace(c.Query("api_key")); v != "" {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectQueryAPIKeyDeprecated)
+		abortWithGoogleError(c, 400, "Query parameter api_key is deprecated. Use Authorization header or key instead.")
+		return nil, false
+	}
+	apiKeyString := extractAPIKeyForGoogle(c)
+	if apiKeyString == "" {
+		recordInvalidAuthFailure(c, apiKeyService)
+		if hasAPIKeyCredentialInput(c) {
+			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		} else {
+			MarkIngressRejected(c, IngressRejectAPIKeyRequired)
+		}
+		abortWithGoogleError(c, 401, "API key is required")
+		return nil, false
+	}
+	if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		abortWithGoogleError(c, 401, "Invalid API key")
+		return nil, false
+	}
+
+	apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
+	if err != nil {
+		if errors.Is(err, service.ErrAPIKeyNotFound) {
+			recordInvalidAuthFailure(c, apiKeyService)
+			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+			abortWithGoogleError(c, 401, "Invalid API key")
+			return nil, false
+		}
+		if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
+			MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
+			abortWithGoogleError(c, 503, "API key authentication is temporarily unavailable")
+			return nil, false
+		}
+		if abortIfAPIKeyLookupClientGone(c, err) {
+			return nil, false
+		}
+		abortWithGoogleError(c, 500, "Failed to validate API key")
+		return nil, false
+	}
+
+	return apiKey, true
 }

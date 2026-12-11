@@ -309,6 +309,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	baseMultiplier := multiplier
 	pricingAt := openAIUsagePricingAt(input)
 	multiplier, imageMultiplier := computePeakAwareMultipliers(apiKey, baseMultiplier, pricingAt)
+	if a := GroupRoutingAttemptFromContext(ctx); a != nil {
+		multiplier = a.Rate
+		imageMultiplier = a.Rate
+		pricingAt = a.Request.PricingAt
+	}
 	videoMultiplier := resolveVideoRateMultiplier(apiKey, baseMultiplier)
 
 	var cost *CostBreakdown

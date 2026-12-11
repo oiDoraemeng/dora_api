@@ -80,6 +80,8 @@ type APIKeyUpdateFields struct {
 	Quota                bool
 	GroupID              bool
 	GroupIDs             bool
+	GroupRouting         bool
+	MaxRateMultiplier    bool
 	ExpiresAt            bool
 
 	// QuotaUsed 仅供"重置配额用量"路径声明；常规计费走 IncrementQuotaUsed。
@@ -227,14 +229,16 @@ type APIKeyAuthCacheInvalidator interface {
 
 // CreateAPIKeyRequest 创建API Key请求
 type CreateAPIKeyRequest struct {
-	InputUsageCorrectionEnabled *bool    `json:"input_usage_correction_enabled,omitempty"`
-	InputUsageAllowancePercent  *int     `json:"input_usage_allowance_percent,omitempty"`
-	Name                        string   `json:"name"`
-	GroupID                     *int64   `json:"group_id"`
-	GroupIDs                    []int64  `json:"group_ids"`
-	CustomKey                   *string  `json:"custom_key"`   // 可选的自定义key
-	IPWhitelist                 []string `json:"ip_whitelist"` // IP 白名单
-	IPBlacklist                 []string `json:"ip_blacklist"` // IP 黑名单
+	MaxRateMultiplier           *float64            `json:"max_rate_multiplier"`
+	InputUsageCorrectionEnabled *bool               `json:"input_usage_correction_enabled,omitempty"`
+	InputUsageAllowancePercent  *int                `json:"input_usage_allowance_percent,omitempty"`
+	Name                        string              `json:"name"`
+	GroupID                     *int64              `json:"group_id"`
+	GroupIDs                    []int64             `json:"group_ids"`
+	GroupRouting                *APIKeyGroupRouting `json:"group_routing"`
+	CustomKey                   *string             `json:"custom_key"`   // 可选的自定义key
+	IPWhitelist                 []string            `json:"ip_whitelist"` // IP 白名单
+	IPBlacklist                 []string            `json:"ip_blacklist"` // IP 黑名单
 
 	// Quota fields
 	Quota         float64 `json:"quota"`           // Quota limit in USD (0 = unlimited)
@@ -248,14 +252,17 @@ type CreateAPIKeyRequest struct {
 
 // UpdateAPIKeyRequest 更新API Key请求
 type UpdateAPIKeyRequest struct {
-	InputUsageCorrectionEnabled *bool     `json:"input_usage_correction_enabled,omitempty"`
-	InputUsageAllowancePercent  *int      `json:"input_usage_allowance_percent,omitempty"`
-	Name                        *string   `json:"name"`
-	GroupID                     *int64    `json:"group_id"`
-	GroupIDs                    *[]int64  `json:"group_ids"`
-	Status                      *string   `json:"status"`
-	IPWhitelist                 *[]string `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
-	IPBlacklist                 *[]string `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
+	MaxRateMultiplier           *float64            `json:"max_rate_multiplier"`
+	ClearMaxRateMultiplier      bool                `json:"clear_max_rate_multiplier"`
+	InputUsageCorrectionEnabled *bool               `json:"input_usage_correction_enabled,omitempty"`
+	InputUsageAllowancePercent  *int                `json:"input_usage_allowance_percent,omitempty"`
+	Name                        *string             `json:"name"`
+	GroupID                     *int64              `json:"group_id"`
+	GroupIDs                    *[]int64            `json:"group_ids"`
+	GroupRouting                *APIKeyGroupRouting `json:"group_routing"`
+	Status                      *string             `json:"status"`
+	IPWhitelist                 *[]string           `json:"ip_whitelist"` // IP 白名单（nil 不修改，空数组清空）
+	IPBlacklist                 *[]string           `json:"ip_blacklist"` // IP 黑名单（nil 不修改，空数组清空）
 
 	// Quota fields
 	Quota           *float64   `json:"quota"`       // Quota limit in USD (nil = no change, 0 = unlimited)
@@ -313,6 +320,7 @@ type RateLimitCacheInvalidator interface {
 }
 
 type APIKeyService struct {
+	RoutingHealth             *GroupRoutingHealthTracker
 	apiKeyRepo                APIKeyRepository
 	userRepo                  UserRepository
 	groupRepo                 GroupRepository
@@ -380,6 +388,15 @@ func NewAPIKeyService(
 		cfg:               cfg,
 	}
 	svc.initAuthCache(cfg)
+	var routingStore GroupRoutingStore
+	if provider, ok := cache.(GroupRoutingStoreProvider); ok {
+		routingStore = provider.GroupRoutingStore()
+	}
+	healthConfig := config.GroupRoutingHealthConfig{}
+	if cfg != nil {
+		healthConfig = cfg.GroupRouting
+	}
+	svc.RoutingHealth = NewGroupRoutingHealthTracker(routingStore, healthConfig)
 	lookupConcurrency := defaultAuthLookupConcurrency
 	if cfg != nil && cfg.APIKeyAuth.LookupConcurrency > 0 {
 		lookupConcurrency = cfg.APIKeyAuth.LookupConcurrency
@@ -584,6 +601,13 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	if err != nil {
 		return nil, infraerrors.BadRequest("API_KEY_GROUP_INVALID", err.Error())
 	}
+	if req.MaxRateMultiplier != nil && (math.IsNaN(*req.MaxRateMultiplier) || math.IsInf(*req.MaxRateMultiplier, 0) || *req.MaxRateMultiplier < 0) {
+		return nil, infraerrors.BadRequest("API_KEY_ROUTING_INVALID", "invalid max_rate_multiplier")
+	}
+	routing, err := normalizeAPIKeyGroupRouting(req.GroupRouting, groupIDs)
+	if err != nil {
+		return nil, infraerrors.BadRequest("API_KEY_ROUTING_INVALID", err.Error())
+	}
 	// Validate every selected group before creating the key.
 	for _, groupID := range groupIDs {
 		group, err := s.groupRepo.GetByID(ctx, groupID)
@@ -641,19 +665,21 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 
 	// 创建API Key记录
 	apiKey := &APIKey{
-		UserID:      userID,
-		Key:         key,
-		Name:        html.EscapeString(req.Name),
-		GroupID:     primaryGroupID,
-		GroupIDs:    groupIDs,
-		Status:      StatusActive,
-		IPWhitelist: req.IPWhitelist,
-		IPBlacklist: req.IPBlacklist,
-		Quota:       req.Quota,
-		QuotaUsed:   0,
-		RateLimit5h: req.RateLimit5h,
-		RateLimit1d: req.RateLimit1d,
-		RateLimit7d: req.RateLimit7d,
+		UserID:            userID,
+		Key:               key,
+		Name:              html.EscapeString(req.Name),
+		GroupID:           primaryGroupID,
+		GroupIDs:          groupIDs,
+		GroupRouting:      routing,
+		MaxRateMultiplier: req.MaxRateMultiplier,
+		Status:            StatusActive,
+		IPWhitelist:       req.IPWhitelist,
+		IPBlacklist:       req.IPBlacklist,
+		Quota:             req.Quota,
+		QuotaUsed:         0,
+		RateLimit5h:       req.RateLimit5h,
+		RateLimit1d:       req.RateLimit1d,
+		RateLimit7d:       req.RateLimit7d,
 	}
 
 	apiKey.InputUsageAllowancePercent = 100
@@ -955,6 +981,28 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 		apiKey.GroupIDs = groupIDs
 		fields.GroupID = true
 		fields.GroupIDs = true
+	}
+	if req.GroupRouting != nil || fields.GroupIDs {
+		routing := req.GroupRouting
+		if routing == nil {
+			routing = &apiKey.GroupRouting
+		}
+		config, err := normalizeAPIKeyGroupRouting(routing, apiKey.BoundGroupIDs())
+		if err != nil {
+			if req.GroupRouting != nil {
+				return nil, infraerrors.BadRequest("API_KEY_ROUTING_INVALID", err.Error())
+			}
+			config = APIKeyGroupRouting{}
+		}
+		apiKey.GroupRouting = config
+		fields.GroupRouting = true
+	}
+	if req.MaxRateMultiplier != nil || req.ClearMaxRateMultiplier {
+		if req.MaxRateMultiplier != nil && (math.IsNaN(*req.MaxRateMultiplier) || math.IsInf(*req.MaxRateMultiplier, 0) || *req.MaxRateMultiplier < 0) {
+			return nil, infraerrors.BadRequest("API_KEY_ROUTING_INVALID", "invalid max_rate_multiplier")
+		}
+		apiKey.MaxRateMultiplier = req.MaxRateMultiplier
+		fields.MaxRateMultiplier = true
 	}
 
 	if req.Status != nil {

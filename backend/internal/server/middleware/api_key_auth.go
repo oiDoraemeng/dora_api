@@ -38,87 +38,8 @@ func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionS
 // 异步生图查询允许已耗尽额度的 Key 拉取自身任务结果。
 func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// ── 1. 提取 API Key ──────────────────────────────────────────
-		if rejectInvalidAuthAbuse(c, apiKeyService) {
-			AbortWithError(c, http.StatusTooManyRequests, "INVALID_AUTH_RATE_LIMITED", "Too many invalid authentication attempts; retry later")
-			return
-		}
-
-		if apiKeyHeadersTooLarge(c) {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
-			return
-		}
-
-		queryKey := strings.TrimSpace(c.Query("key"))
-		queryApiKey := strings.TrimSpace(c.Query("api_key"))
-		if queryKey != "" || queryApiKey != "" {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectQueryAPIKeyDeprecated)
-			AbortWithError(c, 400, "api_key_in_query_deprecated", "API key in query parameter is deprecated. Please use Authorization header instead.")
-			return
-		}
-
-		// 尝试从Authorization header中提取API key (Bearer scheme)
-		authHeader := c.GetHeader("Authorization")
-		var apiKeyString string
-
-		if authHeader != "" {
-			// 验证Bearer scheme
-			parts := strings.SplitN(authHeader, " ", 2)
-			if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
-				apiKeyString = strings.TrimSpace(parts[1])
-			}
-		}
-
-		// 如果Authorization header中没有，尝试从x-api-key header中提取
-		if apiKeyString == "" {
-			apiKeyString = c.GetHeader("x-api-key")
-		}
-		if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
-			recordInvalidAuthFailure(c, apiKeyService)
-			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
-			return
-		}
-
-		// 如果x-api-key header中没有，尝试从x-goog-api-key header中提取（Gemini CLI兼容）
-		if apiKeyString == "" {
-			apiKeyString = c.GetHeader("x-goog-api-key")
-		}
-
-		// 如果所有header都没有API key
-		if apiKeyString == "" {
-			recordInvalidAuthFailure(c, apiKeyService)
-			if hasAPIKeyCredentialInput(c) {
-				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-			} else {
-				MarkIngressRejected(c, IngressRejectAPIKeyRequired)
-			}
-			AbortWithError(c, 401, "API_KEY_REQUIRED", "API key is required in Authorization header (Bearer scheme), x-api-key header, or x-goog-api-key header")
-			return
-		}
-
-		// ── 2. 验证 Key 存在 ─────────────────────────────────────────
-
-		apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
-		if err != nil {
-			if errors.Is(err, service.ErrAPIKeyNotFound) {
-				recordInvalidAuthFailure(c, apiKeyService)
-				MarkIngressRejected(c, IngressRejectInvalidAPIKey)
-				AbortWithError(c, 401, "INVALID_API_KEY", "Invalid API key")
-				return
-			}
-			if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
-				MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
-				AbortWithError(c, http.StatusServiceUnavailable, "API_KEY_AUTH_OVERLOADED", "API key authentication is temporarily unavailable")
-				return
-			}
-			if abortIfAPIKeyLookupClientGone(c, err) {
-				return
-			}
-			AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to validate API key")
+		apiKey, authenticated := authenticatedAPIKey(c, apiKeyService)
+		if !authenticated {
 			return
 		}
 
@@ -165,6 +86,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			AbortWithError(c, 401, "USER_INACTIVE", "User account is not active")
 			return
 		}
+		if prepareSmartGroupRouting(c, apiKeyService, apiKey, cfg) {
+			return
+		}
 		var groupResolved bool
 		apiKey, groupResolved = resolveAPIKeyRequestGroup(c, apiKeyService, apiKey)
 		if !groupResolved {
@@ -200,7 +124,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				return
 			}
 			if !billingInfoRequest {
-				_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+				if service.GroupRoutingAttemptFromContext(c.Request.Context()) == nil {
+					_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+				}
 			}
 			c.Next()
 			return
@@ -301,7 +227,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			return
 		}
 		if !billingInfoRequest {
-			_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+			if service.GroupRoutingAttemptFromContext(c.Request.Context()) == nil {
+				_ = apiKeyService.TouchLastUsed(c.Request.Context(), apiKey.ID)
+			}
 		}
 
 		c.Next()
@@ -481,4 +409,96 @@ func abortIfAPIKeyLookupClientGone(c *gin.Context, err error) bool {
 	}
 	logger.FromContext(ctx).Warn("api key lookup failed", zap.Error(err))
 	return false
+}
+
+func authenticatedAPIKey(c *gin.Context, apiKeyService *service.APIKeyService) (*service.APIKey, bool) {
+	if a := service.GroupRoutingAttemptFromContext(c.Request.Context()); a != nil {
+		return a.Request.Key, true
+	}
+
+	// ── 1. 提取 API Key ──────────────────────────────────────────
+	if rejectInvalidAuthAbuse(c, apiKeyService) {
+		AbortWithError(c, http.StatusTooManyRequests, "INVALID_AUTH_RATE_LIMITED", "Too many invalid authentication attempts; retry later")
+		return nil, false
+	}
+
+	if apiKeyHeadersTooLarge(c) {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
+		return nil, false
+	}
+
+	queryKey := strings.TrimSpace(c.Query("key"))
+	queryApiKey := strings.TrimSpace(c.Query("api_key"))
+	if queryKey != "" || queryApiKey != "" {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectQueryAPIKeyDeprecated)
+		AbortWithError(c, 400, "api_key_in_query_deprecated", "API key in query parameter is deprecated. Please use Authorization header instead.")
+		return nil, false
+	}
+
+	// 尝试从Authorization header中提取API key (Bearer scheme)
+	authHeader := c.GetHeader("Authorization")
+	var apiKeyString string
+
+	if authHeader != "" {
+		// 验证Bearer scheme
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+			apiKeyString = strings.TrimSpace(parts[1])
+		}
+	}
+
+	// 如果Authorization header中没有，尝试从x-api-key header中提取
+	if apiKeyString == "" {
+		apiKeyString = c.GetHeader("x-api-key")
+	}
+	if len(apiKeyString) > service.MaxAPIKeyCredentialBytes {
+		recordInvalidAuthFailure(c, apiKeyService)
+		MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		AbortWithError(c, http.StatusUnauthorized, "INVALID_API_KEY", "Invalid API key")
+		return nil, false
+	}
+
+	// 如果x-api-key header中没有，尝试从x-goog-api-key header中提取（Gemini CLI兼容）
+	if apiKeyString == "" {
+		apiKeyString = c.GetHeader("x-goog-api-key")
+	}
+
+	// 如果所有header都没有API key
+	if apiKeyString == "" {
+		recordInvalidAuthFailure(c, apiKeyService)
+		if hasAPIKeyCredentialInput(c) {
+			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+		} else {
+			MarkIngressRejected(c, IngressRejectAPIKeyRequired)
+		}
+		AbortWithError(c, 401, "API_KEY_REQUIRED", "API key is required in Authorization header (Bearer scheme), x-api-key header, or x-goog-api-key header")
+		return nil, false
+	}
+
+	// ── 2. 验证 Key 存在 ─────────────────────────────────────────
+
+	apiKey, err := apiKeyService.GetByKey(c.Request.Context(), apiKeyString)
+	if err != nil {
+		if errors.Is(err, service.ErrAPIKeyNotFound) {
+			recordInvalidAuthFailure(c, apiKeyService)
+			MarkIngressRejected(c, IngressRejectInvalidAPIKey)
+			AbortWithError(c, 401, "INVALID_API_KEY", "Invalid API key")
+			return nil, false
+		}
+		if errors.Is(err, service.ErrAPIKeyAuthOverloaded) {
+			MarkIngressRejected(c, IngressRejectAPIKeyAuthOverloaded)
+			AbortWithError(c, http.StatusServiceUnavailable, "API_KEY_AUTH_OVERLOADED", "API key authentication is temporarily unavailable")
+			return nil, false
+		}
+		if abortIfAPIKeyLookupClientGone(c, err) {
+			return nil, false
+		}
+		AbortWithError(c, 500, "INTERNAL_ERROR", "Failed to validate API key")
+		return nil, false
+	}
+
+	return apiKey, true
 }

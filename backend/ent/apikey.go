@@ -13,6 +13,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/apikey"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // APIKey is the model entity for the APIKey schema.
@@ -36,6 +37,10 @@ type APIKey struct {
 	GroupID *int64 `json:"group_id,omitempty"`
 	// All groups bound to this API key; group_id remains the primary group for compatibility
 	GroupIds []int64 `json:"group_ids,omitempty"`
+	// GroupRouting holds the value of the "group_routing" field.
+	GroupRouting domain.APIKeyGroupRouting `json:"group_routing,omitempty"`
+	// MaxRateMultiplier holds the value of the "max_rate_multiplier" field.
+	MaxRateMultiplier *float64 `json:"max_rate_multiplier,omitempty"`
 	// Status holds the value of the "status" field.
 	Status string `json:"status,omitempty"`
 	// Last usage time of this API key
@@ -127,11 +132,11 @@ func (*APIKey) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case apikey.FieldGroupIds, apikey.FieldIPWhitelist, apikey.FieldIPBlacklist:
+		case apikey.FieldGroupIds, apikey.FieldGroupRouting, apikey.FieldIPWhitelist, apikey.FieldIPBlacklist:
 			values[i] = new([]byte)
 		case apikey.FieldInputUsageCorrectionEnabled:
 			values[i] = new(sql.NullBool)
-		case apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d:
+		case apikey.FieldMaxRateMultiplier, apikey.FieldQuota, apikey.FieldQuotaUsed, apikey.FieldRateLimit5h, apikey.FieldRateLimit1d, apikey.FieldRateLimit7d, apikey.FieldUsage5h, apikey.FieldUsage1d, apikey.FieldUsage7d:
 			values[i] = new(sql.NullFloat64)
 		case apikey.FieldID, apikey.FieldUserID, apikey.FieldGroupID, apikey.FieldInputUsageAllowancePercent:
 			values[i] = new(sql.NullInt64)
@@ -211,6 +216,21 @@ func (_m *APIKey) assignValues(columns []string, values []any) error {
 				if err := json.Unmarshal(*value, &_m.GroupIds); err != nil {
 					return fmt.Errorf("unmarshal field group_ids: %w", err)
 				}
+			}
+		case apikey.FieldGroupRouting:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field group_routing", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.GroupRouting); err != nil {
+					return fmt.Errorf("unmarshal field group_routing: %w", err)
+				}
+			}
+		case apikey.FieldMaxRateMultiplier:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field max_rate_multiplier", values[i])
+			} else if value.Valid {
+				_m.MaxRateMultiplier = new(float64)
+				*_m.MaxRateMultiplier = value.Float64
 			}
 		case apikey.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -407,6 +427,14 @@ func (_m *APIKey) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("group_ids=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GroupIds))
+	builder.WriteString(", ")
+	builder.WriteString("group_routing=")
+	builder.WriteString(fmt.Sprintf("%v", _m.GroupRouting))
+	builder.WriteString(", ")
+	if v := _m.MaxRateMultiplier; v != nil {
+		builder.WriteString("max_rate_multiplier=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("status=")
 	builder.WriteString(_m.Status)

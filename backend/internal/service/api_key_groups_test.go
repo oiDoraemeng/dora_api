@@ -87,3 +87,51 @@ func TestAPIKeyAggregateBindingsAndCache(t *testing.T) {
 	restored.GroupIDs[0] = 100
 	require.Equal(t, int64(9), snapshot.GroupIDs[0])
 }
+
+func TestAPIKeyGroupRoutingValidation(t *testing.T) {
+	valid := &APIKeyGroupRouting{Mode: "priority", Members: []APIKeyRoutingMember{
+		{GroupID: 1, Priority: 1, Weight: 2}, {GroupID: 2, Priority: 2, Weight: 1},
+	}}
+	got, err := normalizeAPIKeyGroupRouting(valid, []int64{1, 2})
+	require.NoError(t, err)
+	require.Equal(t, *valid, got)
+	for _, invalid := range []*APIKeyGroupRouting{
+		{Mode: "speed"},
+		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 1, Weight: 1}}},
+		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 1, Weight: 1}, {GroupID: 1, Priority: 1, Weight: 1}}},
+		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 0, Weight: 1}, {GroupID: 2, Priority: 1, Weight: 1}}},
+		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 1, Weight: 0}, {GroupID: 2, Priority: 1, Weight: 1}}},
+	} {
+		_, err := normalizeAPIKeyGroupRouting(invalid, []int64{1, 2})
+		require.Error(t, err)
+	}
+}
+
+func TestAPIKeyGroupRoutingPriorityAndWeight(t *testing.T) {
+	first := int64(1)
+	group1 := &Group{ID: 1, Status: StatusActive, Platform: PlatformOpenAI}
+	group2 := &Group{ID: 2, Status: StatusActive, Platform: PlatformOpenAI}
+	svc := &APIKeyService{groupRepo: &aggregateKeyGroupRepo{groups: map[int64]*Group{2: group2}}}
+	key := &APIKey{GroupID: &first, GroupIDs: []int64{1, 2}, Group: group1, User: &User{ID: 10},
+		GroupRouting: APIKeyGroupRouting{Mode: "priority", Members: []APIKeyRoutingMember{
+			{GroupID: 1, Priority: 2, Weight: 1}, {GroupID: 2, Priority: 1, Weight: 1},
+		}}}
+	for i := 0; i < 20; i++ {
+		resolved, err := svc.ResolveAPIKeyGroup(context.Background(), key, 0, []string{"gpt-5"}, "")
+		require.NoError(t, err)
+		require.Equal(t, int64(2), *resolved.GroupID)
+	}
+	key.GroupRouting.Members[0].Priority = 1
+	key.GroupRouting.Members[0].Weight = 3
+	counts := map[int64]int{}
+	for i := 0; i < 2000; i++ {
+		resolved, err := svc.ResolveAPIKeyGroup(context.Background(), key, 0, []string{"gpt-5"}, "")
+		require.NoError(t, err)
+		counts[*resolved.GroupID]++
+	}
+	require.Greater(t, counts[1], 1300)
+	require.Less(t, counts[1], 1700)
+	resolved, err := svc.ResolveAPIKeyGroup(context.Background(), key, 1, []string{"gpt-5"}, "")
+	require.NoError(t, err)
+	require.Equal(t, int64(1), *resolved.GroupID)
+}

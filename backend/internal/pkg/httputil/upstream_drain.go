@@ -9,6 +9,17 @@ import (
 const DefaultUpstreamDrainTimeout = 180 * time.Second
 
 type upstreamDrainKey struct{}
+type upstreamLifecycleKey struct{}
+type upstreamLifecycle struct {
+	hard  context.Context
+	start func()
+}
+
+// WithUpstreamLifecycle preserves explicit attempt cancellation through billing drains.
+func WithUpstreamLifecycle(ctx context.Context, hard context.Context, start func()) context.Context {
+	return context.WithValue(ctx, upstreamLifecycleKey{}, upstreamLifecycle{hard: hard, start: start})
+}
+
 type upstreamDrainPolicy struct {
 	client  context.Context
 	timeout time.Duration
@@ -37,6 +48,21 @@ func DetachUpstreamContext(ctx context.Context, timeout ...time.Duration) contex
 // late usage remains readable. Incoming bytes do not extend that budget.
 // release must run on error or response-body close.
 func NewUpstreamAttemptContext(parent context.Context, defaultTimeout time.Duration) (context.Context, func(), context.CancelFunc) {
+	ctx, accepted, release := newUpstreamAttemptContext(parent, defaultTimeout)
+	if life, ok := parent.Value(upstreamLifecycleKey{}).(upstreamLifecycle); ok {
+		if life.start != nil {
+			life.start()
+		}
+		if life.hard != nil {
+			hardCtx, cancel := context.WithCancel(ctx)
+			stop := context.AfterFunc(life.hard, cancel)
+			return hardCtx, accepted, func() { stop(); cancel(); release() }
+		}
+	}
+	return ctx, accepted, release
+}
+
+func newUpstreamAttemptContext(parent context.Context, defaultTimeout time.Duration) (context.Context, func(), context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	policy, ok := parent.Value(upstreamDrainKey{}).(upstreamDrainPolicy)
 	if !ok || policy.client.Done() == nil {

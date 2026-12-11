@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // APIKeyCreate is the builder for creating a APIKey entity.
@@ -102,6 +103,34 @@ func (_c *APIKeyCreate) SetNillableGroupID(v *int64) *APIKeyCreate {
 // SetGroupIds sets the "group_ids" field.
 func (_c *APIKeyCreate) SetGroupIds(v []int64) *APIKeyCreate {
 	_c.mutation.SetGroupIds(v)
+	return _c
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (_c *APIKeyCreate) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyCreate {
+	_c.mutation.SetGroupRouting(v)
+	return _c
+}
+
+// SetNillableGroupRouting sets the "group_routing" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableGroupRouting(v *domain.APIKeyGroupRouting) *APIKeyCreate {
+	if v != nil {
+		_c.SetGroupRouting(*v)
+	}
+	return _c
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (_c *APIKeyCreate) SetMaxRateMultiplier(v float64) *APIKeyCreate {
+	_c.mutation.SetMaxRateMultiplier(v)
+	return _c
+}
+
+// SetNillableMaxRateMultiplier sets the "max_rate_multiplier" field if the given value is not nil.
+func (_c *APIKeyCreate) SetNillableMaxRateMultiplier(v *float64) *APIKeyCreate {
+	if v != nil {
+		_c.SetMaxRateMultiplier(*v)
+	}
 	return _c
 }
 
@@ -421,6 +450,10 @@ func (_c *APIKeyCreate) defaults() error {
 		v := apikey.DefaultGroupIds
 		_c.mutation.SetGroupIds(v)
 	}
+	if _, ok := _c.mutation.GroupRouting(); !ok {
+		v := apikey.DefaultGroupRouting
+		_c.mutation.SetGroupRouting(v)
+	}
 	if _, ok := _c.mutation.Status(); !ok {
 		v := apikey.DefaultStatus
 		_c.mutation.SetStatus(v)
@@ -497,6 +530,9 @@ func (_c *APIKeyCreate) check() error {
 	}
 	if _, ok := _c.mutation.GroupIds(); !ok {
 		return &ValidationError{Name: "group_ids", err: errors.New(`ent: missing required field "APIKey.group_ids"`)}
+	}
+	if _, ok := _c.mutation.GroupRouting(); !ok {
+		return &ValidationError{Name: "group_routing", err: errors.New(`ent: missing required field "APIKey.group_routing"`)}
 	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "APIKey.status"`)}
@@ -594,6 +630,14 @@ func (_c *APIKeyCreate) createSpec() (*APIKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.GroupIds(); ok {
 		_spec.SetField(apikey.FieldGroupIds, field.TypeJSON, value)
 		_node.GroupIds = value
+	}
+	if value, ok := _c.mutation.GroupRouting(); ok {
+		_spec.SetField(apikey.FieldGroupRouting, field.TypeJSON, value)
+		_node.GroupRouting = value
+	}
+	if value, ok := _c.mutation.MaxRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldMaxRateMultiplier, field.TypeFloat64, value)
+		_node.MaxRateMultiplier = &value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(apikey.FieldStatus, field.TypeString, value)
@@ -862,6 +906,42 @@ func (u *APIKeyUpsert) SetGroupIds(v []int64) *APIKeyUpsert {
 // UpdateGroupIds sets the "group_ids" field to the value that was provided on create.
 func (u *APIKeyUpsert) UpdateGroupIds() *APIKeyUpsert {
 	u.SetExcluded(apikey.FieldGroupIds)
+	return u
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (u *APIKeyUpsert) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyUpsert {
+	u.Set(apikey.FieldGroupRouting, v)
+	return u
+}
+
+// UpdateGroupRouting sets the "group_routing" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateGroupRouting() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldGroupRouting)
+	return u
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (u *APIKeyUpsert) SetMaxRateMultiplier(v float64) *APIKeyUpsert {
+	u.Set(apikey.FieldMaxRateMultiplier, v)
+	return u
+}
+
+// UpdateMaxRateMultiplier sets the "max_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsert) UpdateMaxRateMultiplier() *APIKeyUpsert {
+	u.SetExcluded(apikey.FieldMaxRateMultiplier)
+	return u
+}
+
+// AddMaxRateMultiplier adds v to the "max_rate_multiplier" field.
+func (u *APIKeyUpsert) AddMaxRateMultiplier(v float64) *APIKeyUpsert {
+	u.Add(apikey.FieldMaxRateMultiplier, v)
+	return u
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (u *APIKeyUpsert) ClearMaxRateMultiplier() *APIKeyUpsert {
+	u.SetNull(apikey.FieldMaxRateMultiplier)
 	return u
 }
 
@@ -1331,6 +1411,48 @@ func (u *APIKeyUpsertOne) SetGroupIds(v []int64) *APIKeyUpsertOne {
 func (u *APIKeyUpsertOne) UpdateGroupIds() *APIKeyUpsertOne {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateGroupIds()
+	})
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (u *APIKeyUpsertOne) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetGroupRouting(v)
+	})
+}
+
+// UpdateGroupRouting sets the "group_routing" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateGroupRouting() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateGroupRouting()
+	})
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (u *APIKeyUpsertOne) SetMaxRateMultiplier(v float64) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetMaxRateMultiplier(v)
+	})
+}
+
+// AddMaxRateMultiplier adds v to the "max_rate_multiplier" field.
+func (u *APIKeyUpsertOne) AddMaxRateMultiplier(v float64) *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddMaxRateMultiplier(v)
+	})
+}
+
+// UpdateMaxRateMultiplier sets the "max_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsertOne) UpdateMaxRateMultiplier() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateMaxRateMultiplier()
+	})
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (u *APIKeyUpsertOne) ClearMaxRateMultiplier() *APIKeyUpsertOne {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearMaxRateMultiplier()
 	})
 }
 
@@ -2018,6 +2140,48 @@ func (u *APIKeyUpsertBulk) SetGroupIds(v []int64) *APIKeyUpsertBulk {
 func (u *APIKeyUpsertBulk) UpdateGroupIds() *APIKeyUpsertBulk {
 	return u.Update(func(s *APIKeyUpsert) {
 		s.UpdateGroupIds()
+	})
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (u *APIKeyUpsertBulk) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetGroupRouting(v)
+	})
+}
+
+// UpdateGroupRouting sets the "group_routing" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateGroupRouting() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateGroupRouting()
+	})
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (u *APIKeyUpsertBulk) SetMaxRateMultiplier(v float64) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.SetMaxRateMultiplier(v)
+	})
+}
+
+// AddMaxRateMultiplier adds v to the "max_rate_multiplier" field.
+func (u *APIKeyUpsertBulk) AddMaxRateMultiplier(v float64) *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.AddMaxRateMultiplier(v)
+	})
+}
+
+// UpdateMaxRateMultiplier sets the "max_rate_multiplier" field to the value that was provided on create.
+func (u *APIKeyUpsertBulk) UpdateMaxRateMultiplier() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.UpdateMaxRateMultiplier()
+	})
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (u *APIKeyUpsertBulk) ClearMaxRateMultiplier() *APIKeyUpsertBulk {
+	return u.Update(func(s *APIKeyUpsert) {
+		s.ClearMaxRateMultiplier()
 	})
 }
 

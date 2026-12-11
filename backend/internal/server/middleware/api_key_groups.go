@@ -27,7 +27,13 @@ func resolveAPIKeyRequestGroup(c *gin.Context, svc *service.APIKeyService, key *
 		}
 	}
 	if len(key.BoundGroupIDs()) < 2 && requestedID == 0 {
-		return key, true
+		checked, err := svc.PrepareRoutingAttempt(c.Request.Context(), key)
+		if err != nil {
+			groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Group exceeds the configured rate limit")
+			c.Abort()
+			return nil, false
+		}
+		return checked, true
 	}
 	models := []string{}
 	if model := groupModelAllowlistModelFromParams(c); model != "" {
@@ -50,7 +56,13 @@ func resolveAPIKeyRequestGroup(c *gin.Context, svc *service.APIKeyService, key *
 	if len(models) == 0 && platform == "" && requestedID == 0 && !strings.HasSuffix(path, "/models") {
 		// Introspection and polling retain the default group. A WebSocket client
 		// can select a binding explicitly, before its model arrives in a frame.
-		return key, true
+		checked, err := svc.PrepareRoutingAttempt(c.Request.Context(), key)
+		if err != nil {
+			groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Group exceeds the configured rate limit")
+			c.Abort()
+			return nil, false
+		}
+		return checked, true
 	}
 	resolved, err := svc.ResolveAPIKeyGroup(c.Request.Context(), key, requestedID, models, platform)
 	if err != nil {
@@ -59,5 +71,11 @@ func resolveAPIKeyRequestGroup(c *gin.Context, svc *service.APIKeyService, key *
 		return nil, false
 	}
 	SetOpsFallbackAPIKey(c, resolved)
+	resolved, err = svc.PrepareRoutingAttempt(c.Request.Context(), resolved)
+	if err != nil {
+		groupModelAllowlistErrorWriter(c)(c, http.StatusForbidden, "Group exceeds the configured rate limit or is unavailable")
+		c.Abort()
+		return nil, false
+	}
 	return resolved, true
 }

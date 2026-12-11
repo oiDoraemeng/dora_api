@@ -118,6 +118,9 @@ type APIKeyMutation struct {
 	name                             *string
 	group_ids                        *[]int64
 	appendgroup_ids                  []int64
+	group_routing                    *domain.APIKeyGroupRouting
+	max_rate_multiplier              *float64
+	addmax_rate_multiplier           *float64
 	status                           *string
 	last_used_at                     *time.Time
 	ip_whitelist                     *[]string
@@ -585,6 +588,112 @@ func (m *APIKeyMutation) AppendedGroupIds() ([]int64, bool) {
 func (m *APIKeyMutation) ResetGroupIds() {
 	m.group_ids = nil
 	m.appendgroup_ids = nil
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (m *APIKeyMutation) SetGroupRouting(dkgr domain.APIKeyGroupRouting) {
+	m.group_routing = &dkgr
+}
+
+// GroupRouting returns the value of the "group_routing" field in the mutation.
+func (m *APIKeyMutation) GroupRouting() (r domain.APIKeyGroupRouting, exists bool) {
+	v := m.group_routing
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGroupRouting returns the old "group_routing" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldGroupRouting(ctx context.Context) (v domain.APIKeyGroupRouting, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGroupRouting is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGroupRouting requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGroupRouting: %w", err)
+	}
+	return oldValue.GroupRouting, nil
+}
+
+// ResetGroupRouting resets all changes to the "group_routing" field.
+func (m *APIKeyMutation) ResetGroupRouting() {
+	m.group_routing = nil
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (m *APIKeyMutation) SetMaxRateMultiplier(f float64) {
+	m.max_rate_multiplier = &f
+	m.addmax_rate_multiplier = nil
+}
+
+// MaxRateMultiplier returns the value of the "max_rate_multiplier" field in the mutation.
+func (m *APIKeyMutation) MaxRateMultiplier() (r float64, exists bool) {
+	v := m.max_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMaxRateMultiplier returns the old "max_rate_multiplier" field's value of the APIKey entity.
+// If the APIKey object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *APIKeyMutation) OldMaxRateMultiplier(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMaxRateMultiplier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMaxRateMultiplier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMaxRateMultiplier: %w", err)
+	}
+	return oldValue.MaxRateMultiplier, nil
+}
+
+// AddMaxRateMultiplier adds f to the "max_rate_multiplier" field.
+func (m *APIKeyMutation) AddMaxRateMultiplier(f float64) {
+	if m.addmax_rate_multiplier != nil {
+		*m.addmax_rate_multiplier += f
+	} else {
+		m.addmax_rate_multiplier = &f
+	}
+}
+
+// AddedMaxRateMultiplier returns the value that was added to the "max_rate_multiplier" field in this mutation.
+func (m *APIKeyMutation) AddedMaxRateMultiplier() (r float64, exists bool) {
+	v := m.addmax_rate_multiplier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (m *APIKeyMutation) ClearMaxRateMultiplier() {
+	m.max_rate_multiplier = nil
+	m.addmax_rate_multiplier = nil
+	m.clearedFields[apikey.FieldMaxRateMultiplier] = struct{}{}
+}
+
+// MaxRateMultiplierCleared returns if the "max_rate_multiplier" field was cleared in this mutation.
+func (m *APIKeyMutation) MaxRateMultiplierCleared() bool {
+	_, ok := m.clearedFields[apikey.FieldMaxRateMultiplier]
+	return ok
+}
+
+// ResetMaxRateMultiplier resets all changes to the "max_rate_multiplier" field.
+func (m *APIKeyMutation) ResetMaxRateMultiplier() {
+	m.max_rate_multiplier = nil
+	m.addmax_rate_multiplier = nil
+	delete(m.clearedFields, apikey.FieldMaxRateMultiplier)
 }
 
 // SetStatus sets the "status" field.
@@ -1680,7 +1789,7 @@ func (m *APIKeyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *APIKeyMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 28)
 	if m.created_at != nil {
 		fields = append(fields, apikey.FieldCreatedAt)
 	}
@@ -1704,6 +1813,12 @@ func (m *APIKeyMutation) Fields() []string {
 	}
 	if m.group_ids != nil {
 		fields = append(fields, apikey.FieldGroupIds)
+	}
+	if m.group_routing != nil {
+		fields = append(fields, apikey.FieldGroupRouting)
+	}
+	if m.max_rate_multiplier != nil {
+		fields = append(fields, apikey.FieldMaxRateMultiplier)
 	}
 	if m.status != nil {
 		fields = append(fields, apikey.FieldStatus)
@@ -1783,6 +1898,10 @@ func (m *APIKeyMutation) Field(name string) (ent.Value, bool) {
 		return m.GroupID()
 	case apikey.FieldGroupIds:
 		return m.GroupIds()
+	case apikey.FieldGroupRouting:
+		return m.GroupRouting()
+	case apikey.FieldMaxRateMultiplier:
+		return m.MaxRateMultiplier()
 	case apikey.FieldStatus:
 		return m.Status()
 	case apikey.FieldLastUsedAt:
@@ -1844,6 +1963,10 @@ func (m *APIKeyMutation) OldField(ctx context.Context, name string) (ent.Value, 
 		return m.OldGroupID(ctx)
 	case apikey.FieldGroupIds:
 		return m.OldGroupIds(ctx)
+	case apikey.FieldGroupRouting:
+		return m.OldGroupRouting(ctx)
+	case apikey.FieldMaxRateMultiplier:
+		return m.OldMaxRateMultiplier(ctx)
 	case apikey.FieldStatus:
 		return m.OldStatus(ctx)
 	case apikey.FieldLastUsedAt:
@@ -1944,6 +2067,20 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetGroupIds(v)
+		return nil
+	case apikey.FieldGroupRouting:
+		v, ok := value.(domain.APIKeyGroupRouting)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGroupRouting(v)
+		return nil
+	case apikey.FieldMaxRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMaxRateMultiplier(v)
 		return nil
 	case apikey.FieldStatus:
 		v, ok := value.(string)
@@ -2079,6 +2216,9 @@ func (m *APIKeyMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *APIKeyMutation) AddedFields() []string {
 	var fields []string
+	if m.addmax_rate_multiplier != nil {
+		fields = append(fields, apikey.FieldMaxRateMultiplier)
+	}
 	if m.addinput_usage_allowance_percent != nil {
 		fields = append(fields, apikey.FieldInputUsageAllowancePercent)
 	}
@@ -2114,6 +2254,8 @@ func (m *APIKeyMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case apikey.FieldMaxRateMultiplier:
+		return m.AddedMaxRateMultiplier()
 	case apikey.FieldInputUsageAllowancePercent:
 		return m.AddedInputUsageAllowancePercent()
 	case apikey.FieldQuota:
@@ -2141,6 +2283,13 @@ func (m *APIKeyMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *APIKeyMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case apikey.FieldMaxRateMultiplier:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMaxRateMultiplier(v)
+		return nil
 	case apikey.FieldInputUsageAllowancePercent:
 		v, ok := value.(int)
 		if !ok {
@@ -2218,6 +2367,9 @@ func (m *APIKeyMutation) ClearedFields() []string {
 	if m.FieldCleared(apikey.FieldGroupID) {
 		fields = append(fields, apikey.FieldGroupID)
 	}
+	if m.FieldCleared(apikey.FieldMaxRateMultiplier) {
+		fields = append(fields, apikey.FieldMaxRateMultiplier)
+	}
 	if m.FieldCleared(apikey.FieldLastUsedAt) {
 		fields = append(fields, apikey.FieldLastUsedAt)
 	}
@@ -2258,6 +2410,9 @@ func (m *APIKeyMutation) ClearField(name string) error {
 		return nil
 	case apikey.FieldGroupID:
 		m.ClearGroupID()
+		return nil
+	case apikey.FieldMaxRateMultiplier:
+		m.ClearMaxRateMultiplier()
 		return nil
 	case apikey.FieldLastUsedAt:
 		m.ClearLastUsedAt()
@@ -2311,6 +2466,12 @@ func (m *APIKeyMutation) ResetField(name string) error {
 		return nil
 	case apikey.FieldGroupIds:
 		m.ResetGroupIds()
+		return nil
+	case apikey.FieldGroupRouting:
+		m.ResetGroupRouting()
+		return nil
+	case apikey.FieldMaxRateMultiplier:
+		m.ResetMaxRateMultiplier()
 		return nil
 	case apikey.FieldStatus:
 		m.ResetStatus()

@@ -62,6 +62,8 @@ func (r *apiKeyRepository) Create(ctx context.Context, key *service.APIKey) erro
 		SetStatus(key.Status).
 		SetNillableGroupID(key.GroupID).
 		SetGroupIds(groupIDs).
+		SetGroupRouting(key.GroupRouting).
+		SetNillableMaxRateMultiplier(key.MaxRateMultiplier).
 		SetNillableLastUsedAt(key.LastUsedAt).
 		SetQuota(key.Quota).
 		SetQuotaUsed(key.QuotaUsed).
@@ -150,6 +152,8 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 			apikey.FieldUserID,
 			apikey.FieldGroupID,
 			apikey.FieldGroupIds,
+			apikey.FieldGroupRouting,
+			apikey.FieldMaxRateMultiplier,
 			apikey.FieldName,
 			apikey.FieldStatus,
 			apikey.FieldIPWhitelist,
@@ -334,6 +338,16 @@ func (r *apiKeyRepository) Update(ctx context.Context, key *service.APIKey, fiel
 	}
 	if fields.GroupIDs {
 		builder.SetGroupIds(key.GroupIDs)
+	}
+	if fields.GroupRouting {
+		builder.SetGroupRouting(key.GroupRouting)
+	}
+	if fields.MaxRateMultiplier {
+		if key.MaxRateMultiplier == nil {
+			builder.ClearMaxRateMultiplier()
+		} else {
+			builder.SetMaxRateMultiplier(*key.MaxRateMultiplier)
+		}
 	}
 
 	// Expiration time
@@ -944,6 +958,8 @@ func apiKeyEntityToService(m *dbent.APIKey) *service.APIKey {
 		UpdatedAt:                   m.UpdatedAt,
 		GroupID:                     m.GroupID,
 		GroupIDs:                    append([]int64(nil), m.GroupIds...),
+		GroupRouting:                m.GroupRouting,
+		MaxRateMultiplier:           m.MaxRateMultiplier,
 		Quota:                       m.Quota,
 		QuotaUsed:                   m.QuotaUsed,
 		ExpiresAt:                   m.ExpiresAt,

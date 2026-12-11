@@ -88,6 +88,8 @@ func APIKeyFromService(k *service.APIKey) *APIKey {
 		Name:               k.Name,
 		GroupID:            k.GroupID,
 		GroupIDs:           append([]int64{}, k.BoundGroupIDs()...),
+		GroupRouting:       k.GroupRouting,
+		MaxRateMultiplier:  k.MaxRateMultiplier,
 		Status:             k.Status,
 		IPWhitelist:        k.IPWhitelist,
 		IPBlacklist:        k.IPBlacklist,

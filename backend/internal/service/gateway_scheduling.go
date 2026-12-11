@@ -1002,6 +1002,15 @@ func (s *GatewayService) routingAccountIDsForRequest(ctx context.Context, groupI
 }
 
 func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64) (*Group, *int64, error) {
+	if a := GroupRoutingAttemptFromContext(ctx); a != nil && a.Group != nil {
+		if groupID == nil || *groupID != a.GroupID {
+			return nil, nil, ErrGroupNotAllowed
+		}
+		if a.Group.ClaudeCodeOnly && !IsClaudeCodeClient(ctx) {
+			return nil, nil, ErrClaudeCodeOnly
+		}
+		return a.Group, groupID, nil
+	}
 	if groupID == nil {
 		return nil, nil, nil
 	}

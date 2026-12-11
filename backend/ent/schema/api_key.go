@@ -48,6 +48,10 @@ func (APIKey) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
 			Default([]int64{}).
 			Comment("All groups bound to this API key; group_id remains the primary group for compatibility"),
+		field.JSON("group_routing", domain.APIKeyGroupRouting{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Default(domain.APIKeyGroupRouting{}),
+		field.Float("max_rate_multiplier").Optional().Nillable(),
 		field.String("status").
 			MaxLen(20).
 			Default(domain.StatusActive),

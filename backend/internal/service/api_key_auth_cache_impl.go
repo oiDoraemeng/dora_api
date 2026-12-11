@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 30 // v30: aggregate API key group bindings
+const apiKeyAuthSnapshotVersion = 32 // v32: smart group routing and multiplier cap
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -341,6 +341,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 		UserID:                      apiKey.UserID,
 		GroupID:                     apiKey.GroupID,
 		GroupIDs:                    append([]int64(nil), apiKey.BoundGroupIDs()...),
+		GroupRouting:                apiKey.GroupRouting,
+		MaxRateMultiplier:           apiKey.MaxRateMultiplier,
 		Name:                        apiKey.Name,
 		Status:                      apiKey.Status,
 		IPWhitelist:                 apiKey.IPWhitelist,
@@ -457,6 +459,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 		UserID:                      snapshot.UserID,
 		GroupID:                     snapshot.GroupID,
 		GroupIDs:                    append([]int64(nil), snapshot.GroupIDs...),
+		GroupRouting:                snapshot.GroupRouting,
+		MaxRateMultiplier:           snapshot.MaxRateMultiplier,
 		Key:                         key,
 		Name:                        snapshot.Name,
 		Status:                      snapshot.Status,

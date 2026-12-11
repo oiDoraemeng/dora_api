@@ -199,6 +199,13 @@ func RegisterGatewayRoutes(
 		}
 	}
 
+	routingExecutor := handler.NewGroupRoutingExecutor(h, apiKeyService)
+	wrapRouting := func(next gin.HandlerFunc) gin.HandlerFunc {
+		return routingExecutor.Wrap(next, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)
+	}
+	wrapGoogleRouting := func(next gin.HandlerFunc) gin.HandlerFunc {
+		return routingExecutor.Wrap(next, middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg), groupModelAllowlist, rejectConflictingFields, compositeGeminiTarget, requireGroupGoogle)
+	}
 	// API网关（Claude API兼容）
 	gateway := r.Group("/v1")
 	gateway.Use(groupBodyLimit)
@@ -207,15 +214,15 @@ func RegisterGatewayRoutes(
 	gateway.Use(endpointNorm)
 	gateway.Use(gin.HandlerFunc(apiKeyAuth))
 	gateway.GET("/sub2api/billing", h.Gateway.KeyBillingInfo)
-	gateway.Use(groupModelAllowlist)
-	gateway.Use(rejectConflictingFields)
-	gateway.Use(compositeTarget)
-	gateway.Use(requireGroupAnthropic)
+	gateway.Use(middleware.DeferSmartGroupPolicy(groupModelAllowlist))
+	gateway.Use(middleware.DeferSmartGroupPolicy(rejectConflictingFields))
+	gateway.Use(middleware.DeferSmartGroupPolicy(compositeTarget))
+	gateway.Use(middleware.DeferSmartGroupPolicy(requireGroupAnthropic))
 	{
 		// /v1/messages: auto-route based on group platform
-		gateway.POST("/messages", func(c *gin.Context) {
+		gateway.POST("/messages", wrapRouting(func(c *gin.Context) {
 			dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Messages, h.Gateway.Messages)
-		})
+		}))
 		// System One carries only JSON text; groupBodyLimit applies the text body limit.
 		gateway.POST("/systemone", h.Gateway.SystemOne)
 		// /v1/messages/count_tokens: OpenAI bridges upstream, Grok estimates
@@ -232,9 +239,9 @@ func RegisterGatewayRoutes(
 		gateway.POST("/live", h.OpenAIGateway.Live)
 		gateway.GET("/live/:call_id", h.OpenAIGateway.LiveSideband)
 		// OpenAI Responses API: auto-route based on group platform
-		gateway.POST("/responses", func(c *gin.Context) {
+		gateway.POST("/responses", wrapRouting(func(c *gin.Context) {
 			dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Responses, h.Gateway.Responses)
-		})
+		}))
 		gateway.POST("/responses/*subpath", guardResponsesSubpath(func(c *gin.Context) {
 			dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.Responses, h.Gateway.Responses)
 		}))
@@ -243,9 +250,9 @@ func RegisterGatewayRoutes(
 			h.OpenAIGateway.ResponsesWebSocket(c)
 		})
 		// OpenAI Chat Completions API: auto-route based on group platform
-		gateway.POST("/chat/completions", func(c *gin.Context) {
+		gateway.POST("/chat/completions", wrapRouting(func(c *gin.Context) {
 			dispatchOpenAICompatibleGateway(c, h.OpenAIGateway.ChatCompletions, h.Gateway.ChatCompletions)
-		})
+		}))
 		gateway.POST("/embeddings", func(c *gin.Context) {
 			if !isOpenAIOnlyEndpointGatewayPlatform(c) {
 				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
@@ -350,15 +357,15 @@ func RegisterGatewayRoutes(
 	gemini.Use(opsErrorLogger)
 	gemini.Use(endpointNorm)
 	gemini.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg))
-	gemini.Use(groupModelAllowlist)
-	gemini.Use(rejectConflictingFields)
-	gemini.Use(compositeGeminiTarget)
-	gemini.Use(requireGroupGoogle)
+	gemini.Use(middleware.DeferSmartGroupPolicy(groupModelAllowlist))
+	gemini.Use(middleware.DeferSmartGroupPolicy(rejectConflictingFields))
+	gemini.Use(middleware.DeferSmartGroupPolicy(compositeGeminiTarget))
+	gemini.Use(middleware.DeferSmartGroupPolicy(requireGroupGoogle))
 	{
 		gemini.GET("/models", h.Gateway.GeminiV1BetaListModels)
 		gemini.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
 		// Gin treats ":" as a param marker, but Gemini uses "{model}:{action}" in the same segment.
-		gemini.POST("/models/*modelAction", h.Gateway.GeminiV1BetaModels)
+		gemini.POST("/models/*modelAction", wrapGoogleRouting(h.Gateway.GeminiV1BetaModels))
 		// 显式上下文缓存：网关自管资源 ID 与账号绑定，list/get 只读本地记录。
 		gemini.POST("/cachedContents", h.Gateway.GeminiCachedContentsCreate)
 		gemini.GET("/cachedContents", h.Gateway.GeminiCachedContentsList)
@@ -374,7 +381,7 @@ func RegisterGatewayRoutes(
 	// 根路径别名共用中间件链：白名单准入在 apiKeyAuth 之后、compositeTarget
 	// 之前，避免逐条路由手工维护链导致漏挂。
 	rootRoute := func(method, path string, limit gin.HandlerFunc, handler gin.HandlerFunc) {
-		r.Handle(method, path, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic, handler)
+		r.Handle(method, path, limit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), middleware.DeferSmartGroupPolicy(groupModelAllowlist), middleware.DeferSmartGroupPolicy(rejectConflictingFields), middleware.DeferSmartGroupPolicy(compositeTarget), middleware.DeferSmartGroupPolicy(requireGroupAnthropic), wrapRouting(handler))
 	}
 	for _, prefix := range []string{"/api/v3", "/v3", "/v1", ""} {
 		rootRoute(http.MethodPost, prefix+"/contents/generations/tasks", bodyLimit, h.OpenAIGateway.SeedanceTasks)
@@ -391,11 +398,11 @@ func RegisterGatewayRoutes(
 	rootRoute(http.MethodGet, "/models/:model", bodyLimit, h.Gateway.Models)
 	rootRoute(http.MethodPost, "/messages/count_tokens", bodyLimit, countTokensHandler)
 	codexDirect := r.Group("/backend-api/codex")
-	codexDirect.Use(groupBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), groupModelAllowlist, rejectConflictingFields, compositeTarget, requireGroupAnthropic)
+	codexDirect.Use(groupBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), middleware.DeferSmartGroupPolicy(groupModelAllowlist), middleware.DeferSmartGroupPolicy(rejectConflictingFields), middleware.DeferSmartGroupPolicy(compositeTarget), middleware.DeferSmartGroupPolicy(requireGroupAnthropic))
 	{
 		codexDirect.POST("/realtime/calls", h.OpenAIGateway.Live)
 		codexDirect.GET("/:call_id", h.OpenAIGateway.LiveSideband)
-		codexDirect.POST("/responses", responsesHandler)
+		codexDirect.POST("/responses", wrapRouting(responsesHandler))
 		codexDirect.POST("/responses/*subpath", guardResponsesSubpath(responsesHandler))
 		codexDirect.POST("/alpha/search", h.OpenAIGateway.AlphaSearch)
 		codexDirect.GET("/responses", func(c *gin.Context) {
@@ -500,11 +507,11 @@ func RegisterGatewayRoutes(
 	antigravityV1.Use(endpointNorm)
 	antigravityV1.Use(middleware.ForcePlatform(service.PlatformAntigravity))
 	antigravityV1.Use(gin.HandlerFunc(apiKeyAuth))
-	antigravityV1.Use(groupModelAllowlist)
-	antigravityV1.Use(rejectConflictingFields)
-	antigravityV1.Use(requireGroupAnthropic)
+	antigravityV1.Use(middleware.DeferSmartGroupPolicy(groupModelAllowlist))
+	antigravityV1.Use(middleware.DeferSmartGroupPolicy(rejectConflictingFields))
+	antigravityV1.Use(middleware.DeferSmartGroupPolicy(requireGroupAnthropic))
 	{
-		antigravityV1.POST("/messages", h.Gateway.Messages)
+		antigravityV1.POST("/messages", wrapRouting(h.Gateway.Messages))
 		antigravityV1.POST("/messages/count_tokens", h.Gateway.CountTokens)
 		antigravityV1.GET("/models", h.Gateway.AntigravityModels)
 		antigravityV1.GET("/usage", h.Gateway.Usage)
@@ -517,13 +524,13 @@ func RegisterGatewayRoutes(
 	antigravityV1Beta.Use(endpointNorm)
 	antigravityV1Beta.Use(middleware.ForcePlatform(service.PlatformAntigravity))
 	antigravityV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, subscriptionService, cfg))
-	antigravityV1Beta.Use(groupModelAllowlist)
-	antigravityV1Beta.Use(rejectConflictingFields)
-	antigravityV1Beta.Use(requireGroupGoogle)
+	antigravityV1Beta.Use(middleware.DeferSmartGroupPolicy(groupModelAllowlist))
+	antigravityV1Beta.Use(middleware.DeferSmartGroupPolicy(rejectConflictingFields))
+	antigravityV1Beta.Use(middleware.DeferSmartGroupPolicy(requireGroupGoogle))
 	{
 		antigravityV1Beta.GET("/models", h.Gateway.GeminiV1BetaListModels)
 		antigravityV1Beta.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
-		antigravityV1Beta.POST("/models/*modelAction", h.Gateway.GeminiV1BetaModels)
+		antigravityV1Beta.POST("/models/*modelAction", wrapGoogleRouting(h.Gateway.GeminiV1BetaModels))
 	}
 
 }

@@ -3,8 +3,12 @@ package service
 import (
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
 )
+
+type APIKeyGroupRouting = domain.APIKeyGroupRouting
+type APIKeyRoutingMember = domain.APIKeyRoutingMember
 
 // API Key status constants
 const (
@@ -34,6 +38,8 @@ type APIKey struct {
 	Name                        string
 	GroupID                     *int64
 	GroupIDs                    []int64
+	GroupRouting                APIKeyGroupRouting
+	MaxRateMultiplier           *float64
 	Status                      string
 	IPWhitelist                 []string
 	IPBlacklist                 []string

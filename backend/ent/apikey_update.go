@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // APIKeyUpdate is the builder for updating APIKey entities.
@@ -129,6 +130,47 @@ func (_u *APIKeyUpdate) SetGroupIds(v []int64) *APIKeyUpdate {
 // AppendGroupIds appends value to the "group_ids" field.
 func (_u *APIKeyUpdate) AppendGroupIds(v []int64) *APIKeyUpdate {
 	_u.mutation.AppendGroupIds(v)
+	return _u
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (_u *APIKeyUpdate) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyUpdate {
+	_u.mutation.SetGroupRouting(v)
+	return _u
+}
+
+// SetNillableGroupRouting sets the "group_routing" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableGroupRouting(v *domain.APIKeyGroupRouting) *APIKeyUpdate {
+	if v != nil {
+		_u.SetGroupRouting(*v)
+	}
+	return _u
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (_u *APIKeyUpdate) SetMaxRateMultiplier(v float64) *APIKeyUpdate {
+	_u.mutation.ResetMaxRateMultiplier()
+	_u.mutation.SetMaxRateMultiplier(v)
+	return _u
+}
+
+// SetNillableMaxRateMultiplier sets the "max_rate_multiplier" field if the given value is not nil.
+func (_u *APIKeyUpdate) SetNillableMaxRateMultiplier(v *float64) *APIKeyUpdate {
+	if v != nil {
+		_u.SetMaxRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddMaxRateMultiplier adds value to the "max_rate_multiplier" field.
+func (_u *APIKeyUpdate) AddMaxRateMultiplier(v float64) *APIKeyUpdate {
+	_u.mutation.AddMaxRateMultiplier(v)
+	return _u
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (_u *APIKeyUpdate) ClearMaxRateMultiplier() *APIKeyUpdate {
+	_u.mutation.ClearMaxRateMultiplier()
 	return _u
 }
 
@@ -653,6 +695,18 @@ func (_u *APIKeyUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			sqljson.Append(u, apikey.FieldGroupIds, value)
 		})
 	}
+	if value, ok := _u.mutation.GroupRouting(); ok {
+		_spec.SetField(apikey.FieldGroupRouting, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.MaxRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldMaxRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedMaxRateMultiplier(); ok {
+		_spec.AddField(apikey.FieldMaxRateMultiplier, field.TypeFloat64, value)
+	}
+	if _u.mutation.MaxRateMultiplierCleared() {
+		_spec.ClearField(apikey.FieldMaxRateMultiplier, field.TypeFloat64)
+	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(apikey.FieldStatus, field.TypeString, value)
 	}
@@ -985,6 +1039,47 @@ func (_u *APIKeyUpdateOne) SetGroupIds(v []int64) *APIKeyUpdateOne {
 // AppendGroupIds appends value to the "group_ids" field.
 func (_u *APIKeyUpdateOne) AppendGroupIds(v []int64) *APIKeyUpdateOne {
 	_u.mutation.AppendGroupIds(v)
+	return _u
+}
+
+// SetGroupRouting sets the "group_routing" field.
+func (_u *APIKeyUpdateOne) SetGroupRouting(v domain.APIKeyGroupRouting) *APIKeyUpdateOne {
+	_u.mutation.SetGroupRouting(v)
+	return _u
+}
+
+// SetNillableGroupRouting sets the "group_routing" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableGroupRouting(v *domain.APIKeyGroupRouting) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetGroupRouting(*v)
+	}
+	return _u
+}
+
+// SetMaxRateMultiplier sets the "max_rate_multiplier" field.
+func (_u *APIKeyUpdateOne) SetMaxRateMultiplier(v float64) *APIKeyUpdateOne {
+	_u.mutation.ResetMaxRateMultiplier()
+	_u.mutation.SetMaxRateMultiplier(v)
+	return _u
+}
+
+// SetNillableMaxRateMultiplier sets the "max_rate_multiplier" field if the given value is not nil.
+func (_u *APIKeyUpdateOne) SetNillableMaxRateMultiplier(v *float64) *APIKeyUpdateOne {
+	if v != nil {
+		_u.SetMaxRateMultiplier(*v)
+	}
+	return _u
+}
+
+// AddMaxRateMultiplier adds value to the "max_rate_multiplier" field.
+func (_u *APIKeyUpdateOne) AddMaxRateMultiplier(v float64) *APIKeyUpdateOne {
+	_u.mutation.AddMaxRateMultiplier(v)
+	return _u
+}
+
+// ClearMaxRateMultiplier clears the value of the "max_rate_multiplier" field.
+func (_u *APIKeyUpdateOne) ClearMaxRateMultiplier() *APIKeyUpdateOne {
+	_u.mutation.ClearMaxRateMultiplier()
 	return _u
 }
 
@@ -1538,6 +1633,18 @@ func (_u *APIKeyUpdateOne) sqlSave(ctx context.Context) (_node *APIKey, err erro
 		_spec.AddModifier(func(u *sql.UpdateBuilder) {
 			sqljson.Append(u, apikey.FieldGroupIds, value)
 		})
+	}
+	if value, ok := _u.mutation.GroupRouting(); ok {
+		_spec.SetField(apikey.FieldGroupRouting, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.MaxRateMultiplier(); ok {
+		_spec.SetField(apikey.FieldMaxRateMultiplier, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedMaxRateMultiplier(); ok {
+		_spec.AddField(apikey.FieldMaxRateMultiplier, field.TypeFloat64, value)
+	}
+	if _u.mutation.MaxRateMultiplierCleared() {
+		_spec.ClearField(apikey.FieldMaxRateMultiplier, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(apikey.FieldStatus, field.TypeString, value)

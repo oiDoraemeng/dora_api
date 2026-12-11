@@ -3,10 +3,46 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"math/rand/v2"
 	"net/http"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
+
+func normalizeAPIKeyGroupRouting(config *APIKeyGroupRouting, ids []int64) (APIKeyGroupRouting, error) {
+	if config == nil || config.Mode == "" || config.Mode == "legacy" {
+		return APIKeyGroupRouting{}, nil
+	}
+	if domain.IsSmartRoutingMode(config.Mode) {
+		if len(ids) > 32 {
+			return APIKeyGroupRouting{}, fmt.Errorf("at most 32 groups are supported")
+		}
+		if err := validateGroupRoutingParams(config.Params); err != nil {
+			return APIKeyGroupRouting{}, err
+		}
+		out := *config
+		out.Members = nil
+		return out, nil
+	}
+	if config.Mode != "priority" || len(config.Members) != len(ids) || len(ids) > 32 {
+		return APIKeyGroupRouting{}, fmt.Errorf("invalid routing mode or member count")
+	}
+	allowed := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		allowed[id] = true
+	}
+	members := make([]APIKeyRoutingMember, 0, len(ids))
+	for _, member := range config.Members {
+		if !allowed[member.GroupID] || member.Priority < 1 || member.Priority > 1000 || member.Weight < 1 || member.Weight > 1000 {
+			return APIKeyGroupRouting{}, fmt.Errorf("invalid routing member")
+		}
+		delete(allowed, member.GroupID)
+		members = append(members, member)
+	}
+	return APIKeyGroupRouting{Mode: "priority", Members: members}, nil
+}
 
 // BoundGroupIDs returns all bindings in routing priority order, including legacy keys.
 func (k *APIKey) BoundGroupIDs() []int64 {
@@ -68,6 +104,15 @@ func (s *APIKeyService) ResolveAPIKeyGroup(ctx context.Context, key *APIKey, req
 	}
 	var selected *Group
 	bestScore := -1
+	bestPriority := 1001
+	totalWeight := 0
+	settings := make(map[int64]APIKeyRoutingMember, len(key.GroupRouting.Members))
+	_, validRouting := normalizeAPIKeyGroupRouting(&key.GroupRouting, key.BoundGroupIDs())
+	if requestedID == 0 && key.GroupRouting.Mode == "priority" && validRouting == nil {
+		for _, member := range key.GroupRouting.Members {
+			settings[member.GroupID] = member
+		}
+	}
 	for _, group := range groups {
 		if requestedID > 0 && group.ID != requestedID {
 			continue
@@ -99,7 +144,20 @@ func (s *APIKeyService) ResolveAPIKeyGroup(ctx context.Context, key *APIKey, req
 				}
 			}
 		}
-		if score > bestScore {
+		if len(settings) > 0 {
+			member, ok := settings[group.ID]
+			if !ok {
+				continue
+			}
+			if score > bestScore || (score == bestScore && member.Priority < bestPriority) {
+				selected, bestScore, bestPriority, totalWeight = group, score, member.Priority, member.Weight
+			} else if score == bestScore && member.Priority == bestPriority {
+				totalWeight += member.Weight
+				if rand.IntN(totalWeight) < member.Weight {
+					selected = group
+				}
+			}
+		} else if score > bestScore {
 			selected, bestScore = group, score
 		}
 	}

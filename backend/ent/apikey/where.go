@@ -90,6 +90,11 @@ func GroupID(v int64) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldGroupID, v))
 }
 
+// MaxRateMultiplier applies equality check predicate on the "max_rate_multiplier" field. It's identical to MaxRateMultiplierEQ.
+func MaxRateMultiplier(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldMaxRateMultiplier, v))
+}
+
 // Status applies equality check predicate on the "status" field. It's identical to StatusEQ.
 func Status(v string) predicate.APIKey {
 	return predicate.APIKey(sql.FieldEQ(FieldStatus, v))
@@ -478,6 +483,56 @@ func GroupIDIsNil() predicate.APIKey {
 // GroupIDNotNil applies the NotNil predicate on the "group_id" field.
 func GroupIDNotNil() predicate.APIKey {
 	return predicate.APIKey(sql.FieldNotNull(FieldGroupID))
+}
+
+// MaxRateMultiplierEQ applies the EQ predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierEQ(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldEQ(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierNEQ applies the NEQ predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierNEQ(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNEQ(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierIn applies the In predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierIn(vs ...float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldIn(FieldMaxRateMultiplier, vs...))
+}
+
+// MaxRateMultiplierNotIn applies the NotIn predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierNotIn(vs ...float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotIn(FieldMaxRateMultiplier, vs...))
+}
+
+// MaxRateMultiplierGT applies the GT predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierGT(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGT(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierGTE applies the GTE predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierGTE(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldGTE(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierLT applies the LT predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierLT(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLT(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierLTE applies the LTE predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierLTE(v float64) predicate.APIKey {
+	return predicate.APIKey(sql.FieldLTE(FieldMaxRateMultiplier, v))
+}
+
+// MaxRateMultiplierIsNil applies the IsNil predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierIsNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldIsNull(FieldMaxRateMultiplier))
+}
+
+// MaxRateMultiplierNotNil applies the NotNil predicate on the "max_rate_multiplier" field.
+func MaxRateMultiplierNotNil() predicate.APIKey {
+	return predicate.APIKey(sql.FieldNotNull(FieldMaxRateMultiplier))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.
