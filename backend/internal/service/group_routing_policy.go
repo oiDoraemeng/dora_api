@@ -21,19 +21,16 @@ type GroupRoutingOptions struct {
 }
 
 func ResolveGroupRoutingOptions(config APIKeyGroupRouting, _ string, stream bool) GroupRoutingOptions {
-	// Retired fields remain decodable for old keys. Only streaming wait and
-	// speed preference are per-key settings; all other values are system policy.
-	firstTokenSeconds, speedWeight := 60., .5
+	// Retired fields remain decodable for old keys. Only the streaming
+	// wait is a per-key setting; all other values are system policy.
+	firstTokenSeconds := 60.
 	if config.Params.FirstTokenTimeout != nil {
 		firstTokenSeconds = *config.Params.FirstTokenTimeout
-	}
-	if config.Params.SpeedWeight != nil {
-		speedWeight = *config.Params.SpeedWeight
 	}
 	o := GroupRoutingOptions{
 		FirstTokenTimeout: time.Duration(firstTokenSeconds * float64(time.Second)),
 		TotalTimeout:      300 * time.Second, Deadline: 120 * time.Second, MaxSwitches: 2,
-		SpeedWeight: speedWeight, TTFTFloor: 1, RateFloor: .01,
+		SpeedWeight: .5, TTFTFloor: 1, RateFloor: .01,
 		HysteresisMargin: .05, TieBand: .05, TTFTCap: firstTokenSeconds * .5,
 		ExplorationRatio: .05,
 	}

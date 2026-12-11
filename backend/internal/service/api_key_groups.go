@@ -19,13 +19,13 @@ func normalizeAPIKeyGroupRouting(config *APIKeyGroupRouting, ids []int64) (APIKe
 		if len(ids) > 32 {
 			return APIKeyGroupRouting{}, fmt.Errorf("at most 32 groups are supported")
 		}
-		params := domain.GroupRoutingParams{FirstTokenTimeout: config.Params.FirstTokenTimeout, SpeedWeight: config.Params.SpeedWeight}
+		params := domain.GroupRoutingParams{FirstTokenTimeout: config.Params.FirstTokenTimeout}
 		if err := validateGroupRoutingParams(params); err != nil {
 			return APIKeyGroupRouting{}, err
 		}
 		out := *config
 		out.Members = nil
-		// User-facing keys only choose first-content wait and speed preference.
+		// User-facing keys only choose the first-content wait.
 		// Algorithm tuning and request budgets stay at their system defaults.
 		out.Params = params
 		return out, nil

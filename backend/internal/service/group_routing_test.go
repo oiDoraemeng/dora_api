@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestGroupRoutingOnlyUserWaitAndPreferenceOverrideSystemPolicy(t *testing.T) {
+func TestGroupRoutingOnlyUserWaitOverridesSystemPolicy(t *testing.T) {
 	wait, weight, custom := 90., .3, 900.
 	switches := 10
 	routing := APIKeyGroupRouting{Mode: "balanced", Params: domain.GroupRoutingParams{
@@ -22,7 +22,7 @@ func TestGroupRoutingOnlyUserWaitAndPreferenceOverrideSystemPolicy(t *testing.T)
 	require.Equal(t, 90*time.Second, stream.FirstTokenTimeout)
 	require.Equal(t, 300*time.Second, stream.TotalTimeout)
 	require.Equal(t, 120*time.Second, stream.Deadline)
-	require.Equal(t, .3, stream.SpeedWeight)
+	require.Equal(t, .5, stream.SpeedWeight)
 	require.Equal(t, .01, stream.RateFloor)
 	require.Equal(t, .05, stream.TieBand)
 	require.Equal(t, .05, stream.ExplorationRatio)
@@ -34,7 +34,7 @@ func TestGroupRoutingOnlyUserWaitAndPreferenceOverrideSystemPolicy(t *testing.T)
 	require.Equal(t, 300*time.Second, nonStream.Deadline)
 	stored, err := normalizeAPIKeyGroupRouting(&routing, []int64{1, 2})
 	require.NoError(t, err)
-	require.Equal(t, domain.GroupRoutingParams{FirstTokenTimeout: &wait, SpeedWeight: &weight}, stored.Params)
+	require.Equal(t, domain.GroupRoutingParams{FirstTokenTimeout: &wait}, stored.Params)
 }
 
 func TestGroupRoutingSelectedRatesAreAcceptedBySmartKeys(t *testing.T) {

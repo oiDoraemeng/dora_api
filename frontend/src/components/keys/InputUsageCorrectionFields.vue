@@ -1,6 +1,6 @@
 <template>
-  <div class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-600">
-    <label class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
+  <div :class="embedded ? 'space-y-3' : 'space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-600'">
+    <label v-if="!embedded" class="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
       <input type="checkbox" :checked="enabled" :disabled="disabled" @change="emit('update:enabled', ($event.target as HTMLInputElement).checked)" />
       {{ t('keys.inputUsageCorrection.title') }}
     </label>
@@ -17,7 +17,7 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-defineProps<{ enabled: boolean; allowance: number; disabled?: boolean }>()
+defineProps<{ enabled: boolean; allowance: number; disabled?: boolean; embedded?: boolean }>()
 const emit = defineEmits<{ 'update:enabled': [value: boolean]; 'update:allowance': [value: number] }>()
 const { t } = useI18n()
 </script>

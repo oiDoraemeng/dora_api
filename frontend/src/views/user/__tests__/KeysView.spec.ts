@@ -768,18 +768,33 @@ describe('user KeysView column settings', () => {
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       expect(updateKey.mock.calls[0][1]).toMatchObject({ max_rate_multiplier: null, group_routing: {
-        mode: 'balanced', members: [], params: { first_token_timeout: 90, speed_weight: 0.3 }
+        mode: 'balanced', members: [], params: { first_token_timeout: 90 }
       } })
       expect(updateKey.mock.calls[0][1].group_routing.params).not.toHaveProperty('total_timeout')
       expect(updateKey.mock.calls[0][1].group_routing.params).not.toHaveProperty('rate_floor')
     })
 
-    it('shows selected group icons, colors, descriptions and effective rates using the shared card', async () => {
+    it('shows the selected group brand and effective rate without repeating the brand name', async () => {
       getUserGroupRates.mockResolvedValue({ 1: 0.2 })
       const wrapper = await openCreate()
       await chooseGroup(wrapper, 1)
-      const selected = wrapper.get('.key-selected-details').findComponent({ name: 'GroupBadge' })
-      expect(selected.props()).toMatchObject({ name: 'Shared group 1', platform: 'anthropic', rateMultiplier: 1, userRateMultiplier: 0.2, truncate: false, alwaysShowRate: true })
+      const selected = wrapper.get('.key-selected-card')
+      expect(selected.attributes('data-platform')).toBe('anthropic')
+      expect(selected.get('.key-selected-brand').findComponent({ name: 'PlatformIcon' }).props('platform')).toBe('anthropic')
+      expect(selected.get('.key-selected-details strong').text()).toBe('Shared group 1')
+      expect(selected.get('.key-selected-rate del').text()).toBe('1×')
+      expect(selected.get('.key-selected-rate strong').text()).toBe('0.2×')
+      expect(selected.get('.key-selected-details p').text()).toBe('keys.editor.usageBased')
+    })
+
+    it('keeps routing beside the key name and offers no secondary balanced preference', async () => {
+      const wrapper = await openCreate()
+      expect(wrapper.get('.key-editor-basics').find('.key-editor-name').exists()).toBe(true)
+      expect(wrapper.get('.key-editor-basics').find('.smart-routing').exists()).toBe(true)
+      expect(wrapper.get('#key-groups-panel').find('.smart-routing').exists()).toBe(false)
+      await wrapper.get('[data-routing-mode="balanced"]').trigger('click')
+      expect(wrapper.find('.routing-presets').exists()).toBe(false)
+      expect(wrapper.get('.smart-routing').findAll('input')).toHaveLength(1)
     })
 
     it('preserves legacy routing when only editing the key name', async () => {
@@ -794,6 +809,44 @@ describe('user KeysView column settings', () => {
       await flushPromises()
       expect(updateKey).toHaveBeenCalled()
       expect(updateKey.mock.calls[0][1].group_routing.mode).toBe('legacy')
+    })
+
+    it('opens the brand category of an edited key while preserving all selected groups', async () => {
+      const key = { ...createApiKey(), group_id: 2, group_ids: [2, 5] }
+      listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, pages: 1 })
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      expect(wrapper.get<HTMLInputElement>('input[name="key-provider"][value="openai"]').element.checked).toBe(true)
+      expect(optionIds(wrapper)).toEqual([2])
+      await chooseProvider(wrapper, 'domestic')
+      expect(optionIds(wrapper)).toEqual([3, 4, 5, 6])
+      expect(wrapper.findAll('.key-selected-card')).toHaveLength(2)
+    })
+
+    it('saves limits and access settings from the redesigned sections', async () => {
+      const wrapper = await openCreate()
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Protected key')
+      await chooseGroup(wrapper, 1)
+      await wrapper.get('#key-settings-tab').trigger('click')
+      const sections = () => wrapper.findAllComponents({ name: 'KeySettingSection' })
+      const rate = sections().find((section) => section.props('title') === 'keys.rateLimitSection')!
+      await rate.get('[role="switch"]').trigger('click')
+      const budgets = rate.findAll('input')
+      await budgets[0].setValue(2)
+      await budgets[1].setValue(5)
+      await budgets[2].setValue(20)
+      const ip = sections().find((section) => section.props('title') === 'keys.ipRestriction')!
+      await ip.get('[role="switch"]').trigger('click')
+      await ip.get('textarea').setValue('192.168.1.1')
+      const expiry = sections().find((section) => section.props('title') === 'keys.expiration')!
+      await expiry.get('[role="switch"]').trigger('click')
+      await expiry.findAll('button')[1].trigger('click')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      const args = vi.mocked(keysAPI.create).mock.calls[0]
+      expect(args[3]).toEqual(['192.168.1.1'])
+      expect(args[6]).toBeGreaterThan(0)
+      expect(args[7]).toEqual({ rate_limit_5h: 2, rate_limit_1d: 5, rate_limit_7d: 20 })
     })
 
     it('reveals the relevant tab for an invalid field', async () => {
@@ -839,8 +892,10 @@ describe('user KeysView column settings', () => {
       expect(groupSelect(wrapper).findAll<HTMLInputElement>('input[type="checkbox"]').every((input) => !input.element.checked)).toBe(true)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await getButtonByText(wrapper, 'common.edit').trigger('click')
-      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
-      expect(optionIds(wrapper)).toHaveLength(12)
+      expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(true)
+      expect(optionIds(wrapper)).toEqual([1])
+      await chooseProvider(wrapper, 'openai')
+      expect(optionIds(wrapper)).toEqual([2])
     })
   })
 
