@@ -43,7 +43,7 @@
 .key-groups-workspace { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 14px; padding: 16px 24px; min-width: 0; background: var(--ke-soft); }
 .key-groups-columns { display: grid; flex: 1; min-height: 0; grid-template-columns: 1.08fr 1fr; gap: 16px; }
 .key-group-catalog, .key-routing-panel { overflow: hidden; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 18px; border: 1px solid var(--ke-line); border-radius: 14px; background: var(--ke-bg); }
-.key-section-heading, .key-provider-filter, .key-group-search, .key-catalog-note, .key-routing-settings { flex-shrink: 0; }
+.key-section-heading, .key-provider-filter, .key-group-search, .key-routing-settings { flex-shrink: 0; }
 .key-section-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
 .key-section-heading h4, .key-routing-settings h4, .key-settings-intro h4 { margin: 0; font-size: 14px; font-weight: 650; color: var(--ke-text); }
 .key-section-heading p, .key-settings-intro p { margin: 5px 0 0; font-size: 11px; line-height: 1.7; color: var(--ke-muted); }
@@ -66,8 +66,6 @@
 .key-group-option-details { flex: 1; min-width: 0; }
 .key-group-add { display: grid; place-items: center; width: 27px; height: 27px; flex: 0 0 27px; border: 1px solid var(--ke-line); border-radius: 8px; color: var(--ke-muted); background: var(--ke-bg); }
 .is-selected > .key-group-add { color: white; border-color: #0d9488; background: #0d9488; }
-.key-catalog-note { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 15px; font-size: 11px; line-height: 1.6; color: var(--ke-muted); }
-.key-catalog-note > svg { flex-shrink: 0; }
 .key-catalog-empty { margin: auto; padding: 24px 8px; color: var(--ke-muted); font-size: 13px; }
 .key-selection-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-height: 130px; flex: 1; margin: 0 0 19px; border: 1px dashed var(--ke-line); border-radius: 11px; background: var(--ke-soft); text-align: center; }
 .key-selection-empty-icon { display: grid; place-items: center; width: 54px; height: 54px; margin-bottom: 5px; border: 1px solid var(--ke-line); border-radius: 15px; background: var(--ke-bg); color: var(--ke-accent); box-shadow: 0 4px 12px #00000004; }

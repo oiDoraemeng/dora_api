@@ -218,7 +218,6 @@ export default {
       selectedHint: '选择即接受该分组倍率，请求只在已选分组间调度。',
       emptyTitle: '从左侧添加分组',
       emptyHint: '组合不同服务商，使用同一个密钥调用。',
-      catalogNote: '倍率以实际计费为准，分组说明由管理员提供。',
       orderedMode: '按顺序匹配',
       orderedHint: '先匹配模型；匹配程度相同时，优先使用靠前的分组。',
       weightedHint: '先匹配模型；同等匹配时，优先级数字越小越优先，同级按权重分配。',

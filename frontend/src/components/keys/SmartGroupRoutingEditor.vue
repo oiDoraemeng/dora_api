@@ -1,14 +1,14 @@
 <template>
   <section class="smart-routing" :aria-label="t('keys.routingMode')">
     <div class="routing-mode-field">
-      <h4>{{ t('keys.routingMode') }}<span :title="smart ? t(`keys.smart.${modelValue.mode}Hint`) : t('keys.smart.legacyHint')"><Icon name="infoCircle" size="sm" /></span></h4>
+      <h4>{{ t('keys.routingMode') }}</h4>
       <div class="routing-modes" role="group" :aria-label="t('keys.routingMode')">
       <button v-for="mode in modes" :key="mode.id" type="button" :data-routing-mode="mode.id" :aria-pressed="modelValue.mode === mode.id" :class="{ active: modelValue.mode === mode.id }" :title="t(`keys.smart.${mode.id}Hint`)" @click="choose(mode.id)">
         <Icon :name="mode.icon" size="sm" />
         <span>{{ t(`keys.smart.${mode.id}`) }}</span>
       </button>
       </div>
-      <p v-if="!smart" class="routing-legacy-hint">{{ t('keys.smart.legacyHint') }}</p>
+      <p class="routing-description" aria-live="polite">{{ smart ? t(`keys.smart.${modelValue.mode}Hint`) : t('keys.smart.legacyHint') }}</p>
     </div>
     <label v-if="smart" class="routing-timeout" :title="t('keys.smart.timeoutHint')">
       <span>{{ t('keys.smart.firstTokenShort') }}</span>
@@ -37,7 +37,6 @@ const setWait = (value: number) => emit('update:modelValue', { ...props.modelVal
 .smart-routing { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 20px; min-width: 0; }
 .routing-mode-field { min-width: 0; }
 h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 12px; font-weight: 500; line-height: 18px; color: var(--ke-text); }
-h4 > span { color: var(--ke-muted); }
 .routing-timeout { display: flex; flex-direction: column; gap: 7px; color: var(--ke-text); font-size: 12px; line-height: 18px; }
 .routing-input { display: flex; align-items: center; height: 40px; border: 1px solid var(--ke-line); border-radius: 9px; overflow: hidden; background: var(--ke-bg); }
 .routing-input:focus-within { border-color: var(--ke-accent); }
@@ -48,7 +47,7 @@ h4 > span { color: var(--ke-muted); }
 .routing-modes button:hover { color: var(--ke-text); background: var(--ke-bg); }
 .routing-modes button.active { color: var(--ke-accent); border-color: var(--ke-line); background: var(--ke-bg); box-shadow: 0 1px 3px #00000008; font-weight: 600; }
 .routing-modes svg { flex-shrink: 0; width: 14px; height: 14px; }
-.routing-legacy-hint { margin-top: 6px; font-size: 10px; line-height: 1.6; color: var(--ke-muted); }
+.routing-description { min-height: 1.6em; margin-top: 7px; font-size: 11px; line-height: 1.6; color: var(--ke-muted); }
 @media (max-width: 767px) {
   .smart-routing { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .routing-timeout { flex-direction: row; align-items: center; justify-content: space-between; color: var(--ke-muted); }

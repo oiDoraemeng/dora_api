@@ -218,7 +218,6 @@ export default {
       selectedHint: 'Selecting a group accepts its rate. Routing only uses your selections.',
       emptyTitle: 'Add your first group',
       emptyHint: 'Combine providers and access them with one key.',
-      catalogNote: 'Actual billing rates apply. Descriptions are provided by the administrator.',
       orderedMode: 'Selection order',
       orderedHint: 'Match the model first, then prefer the first equally matched group.',
       weightedHint: 'Match the model first. Lower priority values win ties; equal priorities share traffic by weight.',

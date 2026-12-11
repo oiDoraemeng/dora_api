@@ -595,7 +595,6 @@
               {{ t('common.noGroupsAvailable') }}
             </p>
           </div>
-          <p class="key-catalog-note"><Icon name="infoCircle" size="sm" />{{ t('keys.editor.catalogNote') }}</p>
           </section>
           <section class="key-routing-panel">
             <div class="key-section-heading"><div><h4>{{ t('keys.editor.selectedGroups') }}</h4><p>{{ t('keys.editor.selectedHint') }}</p></div><span class="key-count-badge is-accent">{{ formData.group_ids.length }}</span></div>
@@ -1241,7 +1240,7 @@ const rateLimitWindows = [
   { key: 'rate_limit_1d', usageKey: 'usage_1d', label: 'keys.rateLimit1d' },
   { key: 'rate_limit_7d', usageKey: 'usage_7d', label: 'keys.rateLimit7d' }
 ] as const
-const routingConfig = ref<APIKeyGroupRouting>({ mode: 'legacy', members: [] })
+const routingConfig = ref<APIKeyGroupRouting>({ mode: 'balanced', members: [] })
 const routingMode = computed(() => routingConfig.value.mode)
 const routingSettings = ref<Record<number, { priority: number; weight: number }>>({})
 const formGroupOptions = computed(() => {
@@ -1706,7 +1705,7 @@ const closeModals = () => {
   showEditModal.value = false
   formGroupSearch.value = ''
   editorTab.value = 'groups'
-  routingConfig.value = { mode: 'legacy', members: [] }
+  routingConfig.value = { mode: 'balanced', members: [] }
   routingSettings.value = {}
   selectedKey.value = null
   formData.value = {
