@@ -22,11 +22,15 @@ func routingKeys(k service.GroupHealthKey) (string, string, string) {
 	base := fmt.Sprintf("group_routing:{%d}:%s", k.GroupID, k.ID())
 	return base + ":state", base + ":samples", fmt.Sprintf("group_routing:{%d}:index", k.GroupID)
 }
+func routingPriorKey(k service.GroupHealthKey) string {
+	return fmt.Sprintf("group_routing:{%d}:prior:%s:%t", k.GroupID, k.Endpoint, k.Stream)
+}
 
 func (c *groupRoutingCache) Read(ctx context.Context, k service.GroupHealthKey) (service.GroupHealthRecord, error) {
 	a, b, _ := routingKeys(k)
 	p := c.rdb.Pipeline()
 	state := p.Get(ctx, a)
+	prior := p.Get(ctx, routingPriorKey(k))
 	samples := p.ZRange(ctx, b, 0, -1)
 	_, err := p.Exec(ctx)
 	if err != nil && err != redis.Nil {
@@ -37,6 +41,9 @@ func (c *groupRoutingCache) Read(ctx context.Context, k service.GroupHealthKey) 
 		if e = json.Unmarshal([]byte(v), &r); e != nil {
 			return r, e
 		}
+	}
+	if r.Mean <= 0 {
+		r.Mean, _ = strconv.ParseFloat(prior.Val(), 64)
 	}
 	for _, v := range samples.Val() {
 		var sample struct {
@@ -67,6 +74,9 @@ end
 r.key=cjson.decode(ARGV[5])
 r.mean=tonumber(r.mean or 0)
 if r.mean<=0 then r.mean=s.seconds else r.mean=r.mean*0.95+s.seconds*0.05 end
+local prior=tonumber(redis.call('GET',KEYS[4]) or '0')
+if prior<=0 then prior=s.seconds else prior=prior*0.95+s.seconds*0.05 end
+redis.call('SET',KEYS[4],tostring(prior),'EX',86400)
 r.retry_after=math.max(tonumber(r.retry_after or 0),tonumber(ARGV[6]))
 if s.failed then r.failures=tonumber(r.failures or 0)+1;r.probe_success=0 else
  r.failures=0
@@ -99,7 +109,7 @@ func (c *groupRoutingCache) Update(ctx context.Context, u service.GroupHealthUpd
 		ID string `json:"id"`
 	}{u.Sample, uuid.NewString()})
 	key, _ := json.Marshal(u.Key)
-	return groupHealthUpdateScript.Run(ctx, c.rdb, []string{a, b, index}, u.Generation, string(sample), cfg.WindowSeconds, cfg.WindowSamples, string(key), u.CooldownUntil, cfg.ConsecutiveFailures, cfg.MinSamples, cfg.FailureRate, cfg.MaxCooldownSeconds, cfg.RecoverySuccesses, cfg.CooldownSeconds).Err()
+	return groupHealthUpdateScript.Run(ctx, c.rdb, []string{a, b, index, routingPriorKey(u.Key)}, u.Generation, string(sample), cfg.WindowSeconds, cfg.WindowSamples, string(key), u.CooldownUntil, cfg.ConsecutiveFailures, cfg.MinSamples, cfg.FailureRate, cfg.MaxCooldownSeconds, cfg.RecoverySuccesses, cfg.CooldownSeconds).Err()
 }
 
 var groupHealthProbeScript = redis.NewScript(`
@@ -108,6 +118,10 @@ if raw then r=cjson.decode(raw) end
 local t=redis.call('TIME');local now=tonumber(t[1])*1000+math.floor(tonumber(t[2])/1000)
 if tonumber(r.generation or 0)~=tonumber(ARGV[1]) or tonumber(r.retry_after or 0)>now or tonumber(r.probe_until or 0)>now then return 0 end
 if ARGV[3]=='0' and tonumber(r.open_until or 0)>now then return 0 end
+if ARGV[3]=='1' then
+ if tonumber(r.force_after or 0)>now then return 0 end
+ r.force_after=now+math.min(30000,tonumber(ARGV[2]))
+end
 r.state='half-open';r.probe_until=now+tonumber(ARGV[2]);redis.call('SET',KEYS[1],cjson.encode(r),'EX',86400);return 1
 `)
 

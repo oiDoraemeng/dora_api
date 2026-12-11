@@ -66,11 +66,16 @@ func (s GroupRoutingStrategy) Order(mode string, in []GroupRoutingCandidate, o G
 	if len(out) < 2 {
 		return out
 	}
+	rank := make(map[int64]int, len(out))
+	for i, c := range out {
+		rank[c.GroupID] = i
+	}
 	promote := func(i int) {
 		if i > 0 {
 			chosen := out[i]
 			copy(out[1:i+1], out[:i])
 			out[0] = chosen
+			sort.SliceStable(out[1:], func(a, b int) bool { return rank[out[a+1].GroupID] < rank[out[b+1].GroupID] })
 		}
 	}
 	if mode == "speed" && !s.DisableSampling && s.random() < o.ExplorationRatio {

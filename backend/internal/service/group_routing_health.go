@@ -40,6 +40,7 @@ type GroupHealthRecord struct {
 	Backoff      int                 `json:"backoff"`
 	ProbeUntil   int64               `json:"probe_until"`
 	ProbeSuccess int                 `json:"probe_success"`
+	ForceAfter   int64               `json:"force_after"`
 	Mean         float64             `json:"mean"`
 	Samples      []GroupHealthSample `json:"samples"`
 }
@@ -221,6 +222,14 @@ func (m *MemoryGroupRoutingStore) Read(_ context.Context, k GroupHealthKey) (Gro
 	defer m.mu.Unlock()
 	r := m.records[k.ID()]
 	r.Key = k
+	if r.Mean <= 0 {
+		for _, prior := range m.records {
+			if prior.Key.GroupID == k.GroupID && prior.Key.Endpoint == k.Endpoint && prior.Key.Stream == k.Stream && prior.Mean > 0 {
+				r.Mean = prior.Mean
+				break
+			}
+		}
+	}
 	r.Samples = append([]GroupHealthSample(nil), r.Samples...)
 	return r, nil
 }
@@ -289,8 +298,11 @@ func (m *MemoryGroupRoutingStore) Probe(_ context.Context, k GroupHealthKey, gen
 	defer m.mu.Unlock()
 	r := m.records[k.ID()]
 	now := time.Now().UnixMilli()
-	if r.Generation != generation || r.RetryAfter > now || r.ProbeUntil > now || (!force && r.OpenUntil > now) {
+	if r.Generation != generation || r.RetryAfter > now || r.ProbeUntil > now || (!force && r.OpenUntil > now) || (force && r.ForceAfter > now) {
 		return false, nil
+	}
+	if force {
+		r.ForceAfter = now + min(int64(30000), ttl.Milliseconds())
 	}
 	r.State = "half-open"
 	r.ProbeUntil = now + ttl.Milliseconds()
