@@ -83,14 +83,14 @@ func validateGroupRoutingParams(p domain.GroupRoutingParams) error {
 
 // GroupRoutingRequest is immutable except for the request-level RPM admission flag.
 type GroupRoutingRequest struct {
-	Key                      *APIKey
-	Body                     []byte
-	Model, Endpoint, Session string
-	Stream                   bool
-	Options                  GroupRoutingOptions
-	PricingAt                time.Time
-	mu                       sync.Mutex
-	userRPM                  bool
+	Key                                     *APIKey
+	Body                                    []byte
+	Model, Endpoint, Session, ForcePlatform string
+	Stream                                  bool
+	Options                                 GroupRoutingOptions
+	PricingAt                               time.Time
+	mu                                      sync.Mutex
+	userRPM                                 bool
 }
 
 type groupRoutingRequestKey struct{}
@@ -143,19 +143,55 @@ func SmartRoutingEndpoint(req *http.Request, body []byte) (string, bool) {
 	return "", false
 }
 
+// GroupRoutingContentSessionSeed keeps a conversation on its group as messages
+// are appended. Only the digest leaves the request; prompts are never persisted.
+func GroupRoutingContentSessionSeed(body []byte, endpoint string, keyID int64) string {
+	if endpoint == "gemini" {
+		return GenerateGeminiContentSessionHash(keyID, gjson.GetBytes(body, "model").String(), body)
+	}
+	anchor := ""
+	if endpoint == "responses" {
+		input := gjson.GetBytes(body, "input")
+		if input.Type == gjson.String {
+			anchor = input.String()
+		} else {
+			for _, message := range input.Array() {
+				if message.Get("role").String() == "user" {
+					anchor = message.Get("content").Raw
+					break
+				}
+			}
+		}
+	} else {
+		for _, message := range gjson.GetBytes(body, "messages").Array() {
+			if message.Get("role").String() == "user" {
+				anchor = message.Get("content").Raw
+				break
+			}
+		}
+	}
+	if anchor == "" {
+		return ""
+	}
+	return fmt.Sprintf("%d:%s:%s:%s:%s", keyID, endpoint, gjson.GetBytes(body, "system").Raw, gjson.GetBytes(body, "instructions").Raw, anchor)
+}
+
 type GroupRoutingAttempt struct {
-	Request      *GroupRoutingRequest
-	GroupID      int64
-	Rate         float64
-	Trace        *GroupRoutingTrace
-	mu           sync.Mutex
-	Tasks        []UsageRecordTask
-	Started      time.Time
-	FirstContent time.Time
-	Cancel       context.CancelCauseFunc
-	StartHook    func()
-	Expired      bool
-	Group        *Group
+	Request       *GroupRoutingRequest
+	GroupID       int64
+	Rate          float64
+	Trace         *GroupRoutingTrace
+	mu            sync.Mutex
+	Tasks         []UsageRecordTask
+	Releases      []func()
+	Started       time.Time
+	FirstContent  time.Time
+	Cancel        context.CancelCauseFunc
+	StartHook     func()
+	Expired       bool
+	Group         *Group
+	ContextValues map[string]any
+	Discarded     bool
 }
 
 func (s *APIKeyService) ResolveRoutingRate(ctx context.Context, key *APIKey, group *Group, at time.Time) (float64, error) {
@@ -186,6 +222,10 @@ func (s *APIKeyService) PrepareRoutingAttempt(ctx context.Context, resolved *API
 			if _, err := s.ResolveRoutingRate(ctx, resolved, resolved.Group, time.Now()); err != nil {
 				return nil, err
 			}
+			copyKey, group := *resolved, *resolved.Group
+			group.FallbackGroupID, group.FallbackGroupIDOnInvalidRequest = nil, nil
+			copyKey.Group = &group
+			return &copyKey, nil
 		}
 		return resolved, nil
 	}
@@ -225,6 +265,14 @@ func (a *GroupRoutingAttempt) ExpireBeforeContent(err error) {
 		a.Cancel(err)
 	}
 }
+func (a *GroupRoutingAttempt) CancelAttempt(err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.FirstContent.IsZero() {
+		a.Expired = true
+	}
+	a.Cancel(err)
+}
 
 func (a *GroupRoutingAttempt) Start() {
 	a.mu.Lock()
@@ -256,6 +304,7 @@ func (a *GroupRoutingAttempt) ContentLatency() time.Duration {
 	return a.FirstContent.Sub(a.Started)
 }
 func (a *GroupRoutingAttempt) RunUsageTasks() {
+	defer a.ReleaseReservations()
 	a.mu.Lock()
 	tasks := append([]UsageRecordTask(nil), a.Tasks...)
 	a.Tasks = nil
@@ -298,4 +347,31 @@ type GroupRoutingAttemptTrace struct {
 	Reason     string  `json:"reason"`
 	Status     int     `json:"status"`
 	Rate       float64 `json:"rate"`
+}
+
+func RoutingTraceFromContext(ctx context.Context) *GroupRoutingTrace {
+	if a := GroupRoutingAttemptFromContext(ctx); a != nil {
+		return a.Trace
+	}
+	return nil
+}
+
+func (a *GroupRoutingAttempt) BufferUsageWithRelease(task UsageRecordTask, release func()) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.Tasks = append(a.Tasks, task)
+	a.Releases = append(a.Releases, release)
+}
+func (a *GroupRoutingAttempt) ReleaseReservations() {
+	a.mu.Lock()
+	releases := a.Releases
+	a.Releases = nil
+	a.mu.Unlock()
+	for _, release := range releases {
+		release()
+	}
+}
+
+func IsSmartAPIKeyRouting(key *APIKey) bool {
+	return key != nil && domain.IsSmartRoutingMode(key.GroupRouting.Mode)
 }

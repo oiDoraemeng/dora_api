@@ -77,5 +77,11 @@ func resolveAPIKeyRequestGroup(c *gin.Context, svc *service.APIKeyService, key *
 		c.Abort()
 		return nil, false
 	}
+	if requestedID != 0 && service.IsSmartAPIKeyRouting(resolved) && resolved.Group != nil {
+		copyKey, group := *resolved, *resolved.Group
+		group.FallbackGroupID, group.FallbackGroupIDOnInvalidRequest = nil, nil
+		copyKey.Group = &group
+		resolved = &copyKey
+	}
 	return resolved, true
 }

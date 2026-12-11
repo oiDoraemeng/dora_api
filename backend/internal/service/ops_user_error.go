@@ -125,6 +125,7 @@ func ToUserErrorRequest(e *OpsErrorLog) *UserErrorRequest {
 // 在 UserErrorRequest 基础上额外暴露 error_body(上游错误响应正文)与 upstream_status_code;
 // 仍严禁任何内部/敏感字段。
 type UserErrorRequestDetail struct {
+	RoutingTrace *GroupRoutingTrace `json:"routing_trace,omitempty"`
 	UserErrorRequest
 	ErrorBody          string `json:"error_body"`
 	UpstreamStatusCode *int   `json:"upstream_status_code,omitempty"`
@@ -138,6 +139,7 @@ func ToUserErrorRequestDetail(e *OpsErrorLogDetail) *UserErrorRequestDetail {
 	base := ToUserErrorRequest(&e.OpsErrorLog)
 	return &UserErrorRequestDetail{
 		UserErrorRequest:   *base,
+		RoutingTrace:       e.RoutingTrace,
 		ErrorBody:          e.ErrorBody,
 		UpstreamStatusCode: e.UpstreamStatusCode,
 	}

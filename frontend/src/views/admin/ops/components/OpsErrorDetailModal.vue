@@ -12,6 +12,7 @@
     </div>
 
     <div v-else class="space-y-6 p-6">
+      <GroupRoutingTrace :trace="detail.routing_trace" />
       <!-- Summary -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
@@ -275,6 +276,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import GroupRoutingTrace from '@/components/common/GroupRoutingTrace.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores'

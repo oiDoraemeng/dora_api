@@ -34,7 +34,7 @@ func GroupRoutingContentEvent(frame []byte) bool {
 		}
 	case "content_block_start":
 		return gjson.GetBytes(payload, "content_block.type").String() == "tool_use"
-	case "response.output_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_text.delta", "response.function_call_arguments.delta":
+	case "response.output_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_text.delta", "response.function_call_arguments.delta", "response.refusal.delta":
 		return gjson.GetBytes(payload, "delta").String() != ""
 	case "response.output_item.added":
 		return strings.Contains(gjson.GetBytes(payload, "item.type").String(), "function_call")
@@ -52,6 +52,24 @@ func GroupRoutingContentEvent(frame []byte) bool {
 			if part.Get("text").String() != "" || part.Get("functionCall").Exists() || part.Get("inlineData").Exists() {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+func GroupRoutingSafetyRefusal(body []byte) bool {
+	if value := gjson.GetBytes(body, "promptFeedback.blockReason").String(); value != "" && value != "BLOCK_REASON_UNSPECIFIED" {
+		return true
+	}
+	for _, candidate := range gjson.GetBytes(body, "candidates").Array() {
+		switch candidate.Get("finishReason").String() {
+		case "SAFETY", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII":
+			return true
+		}
+	}
+	for _, choice := range gjson.GetBytes(body, "choices").Array() {
+		if choice.Get("finish_reason").String() == "content_filter" {
+			return true
 		}
 	}
 	return false

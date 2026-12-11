@@ -38,7 +38,13 @@ func (c *groupRoutingCache) Read(ctx context.Context, k service.GroupHealthKey) 
 	}
 	r := service.GroupHealthRecord{Key: k}
 	if v, e := state.Result(); e == nil {
-		if e = json.Unmarshal([]byte(v), &r); e != nil {
+		// The index owns the exact int64 key. Lua's JSON encoder can serialize
+		// large IDs in exponent notation, so never round-trip the key through Lua.
+		state := struct {
+			*service.GroupHealthRecord
+			Key json.RawMessage `json:"key"`
+		}{GroupHealthRecord: &r}
+		if e = json.Unmarshal([]byte(v), &state); e != nil {
 			return r, e
 		}
 	}

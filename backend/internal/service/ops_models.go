@@ -77,6 +77,7 @@ type OpsErrorLog struct {
 }
 
 type OpsErrorLogDetail struct {
+	RoutingTrace *GroupRoutingTrace `json:"routing_trace,omitempty"`
 	OpsErrorLog
 
 	ErrorBody string `json:"error_body"`

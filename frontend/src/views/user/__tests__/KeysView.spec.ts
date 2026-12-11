@@ -305,6 +305,24 @@ describe('user KeysView column settings', () => {
     isCurrentStep.mockReturnValue(false)
   })
 
+  it('saves the user-selected group order when editing a key', async () => {
+    const key = { ...createApiKey(), group_id: 1, group_ids: [1, 2] }
+    getAvailableGroups.mockResolvedValue([
+      { id: 1, name: 'First', platform: 'anthropic', subscription_type: 'standard' },
+      { id: 2, name: 'Second', platform: 'openai', subscription_type: 'standard' },
+    ])
+    listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+    updateKey.mockResolvedValue(key)
+    const wrapper = await mountView()
+    await getButtonByText(wrapper, 'common.edit').trigger('click')
+    const down = wrapper.get('button[aria-label="keys.moveGroupDown"]')
+    await down.trigger('click')
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+    expect(updateKey).toHaveBeenCalledWith(key.id, expect.objectContaining({ group_id: 2, group_ids: [2, 1] }))
+    wrapper.unmount()
+  })
+
   it.each([false, true])('shows input usage controls only to administrators (%s)', async (isAdmin) => {
     authState.isAdmin = isAdmin
     getAvailableGroups.mockResolvedValue([{ id: 1, name: 'Standard', platform: 'anthropic', subscription_type: 'standard' }])
@@ -717,6 +735,46 @@ describe('user KeysView column settings', () => {
       expect(keysAPI.create).toHaveBeenCalledOnce()
       expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['My key', 1])
       expect(vi.mocked(keysAPI.create).mock.calls[0][9]).toEqual([1, 5])
+    })
+
+    it('submits balanced routing and a zero-rate guard without losing selections', async () => {
+      const wrapper = await openCreate()
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Balanced key')
+      await chooseGroup(wrapper, 1)
+      await chooseProvider(wrapper, 'openai')
+      await chooseGroup(wrapper, 2)
+      await wrapper.get('[data-routing-mode="balanced"]').trigger('click')
+      const inputs = wrapper.findAll<HTMLInputElement>('.routing-input input')
+      await inputs[0].setValue(90)
+      await inputs[1].setValue(0)
+      await wrapper.get('#key-settings-tab').trigger('click')
+      await wrapper.get('#key-groups-tab').trigger('click')
+      expect(inputs[0].element.value).toBe('90')
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(vi.mocked(keysAPI.create).mock.calls[0][10]).toEqual({ mode: 'balanced', members: [], params: { first_token_timeout: 90 } })
+      expect(vi.mocked(keysAPI.create).mock.calls[0][11]).toBe(0)
+    })
+
+    it('preserves legacy routing when only editing the key name', async () => {
+      const key = { ...createApiKey(), group_id: 1, group_ids: [1] }
+      listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+      updateKey.mockResolvedValue(key)
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').setValue('Renamed key')
+      expect(wrapper.findAll('[data-routing-mode][aria-pressed="true"]')).toHaveLength(0)
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(updateKey).toHaveBeenCalled()
+      expect(updateKey.mock.calls[0][1].group_routing.mode).toBe('legacy')
+    })
+
+    it('reveals the relevant tab for an invalid field', async () => {
+      const wrapper = await openCreate()
+      await wrapper.get('#key-settings-tab').trigger('click')
+      await wrapper.get('[data-tour="key-form-name"]').trigger('invalid')
+      expect(wrapper.get('#key-groups-panel').isVisible()).toBe(true)
     })
 
     it('defaults to a provider with available groups and disables empty categories', async () => {

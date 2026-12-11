@@ -749,6 +749,28 @@ export interface CompositeRouteDecision {
   reason?: string
 }
 
+export type SmartRoutingMode = 'cost' | 'speed' | 'balanced' | 'sequential'
+export interface GroupRoutingParams {
+  first_token_timeout?: number
+  total_timeout?: number
+  deadline?: number
+  max_switches?: number
+  speed_weight?: number
+  ttft_floor?: number
+  rate_floor?: number
+  hysteresis_margin?: number
+  tie_band?: number
+  ttft_cap?: number
+  exploration_ratio?: number
+  keepalive?: boolean
+  model_timeouts?: Record<string, number>
+}
+export interface APIKeyGroupRouting {
+  params?: GroupRoutingParams
+  mode: '' | 'legacy' | 'priority' | 'cost' | 'speed' | 'balanced' | 'sequential'
+  members: Array<{ group_id: number; priority: number; weight: number }>
+}
+
 export interface ApiKey {
   input_usage_correction_enabled?: boolean
   input_usage_allowance_percent?: number
@@ -758,6 +780,8 @@ export interface ApiKey {
   name: string
   group_id: number | null
   group_ids: number[]
+  group_routing?: APIKeyGroupRouting
+  max_rate_multiplier?: number | null
   status: 'active' | 'inactive' | 'quota_exhausted' | 'expired'
   ip_whitelist: string[]
   ip_blacklist: string[]
@@ -785,6 +809,8 @@ export interface ApiKey {
 }
 
 export interface CreateApiKeyRequest {
+  group_routing?: APIKeyGroupRouting
+  max_rate_multiplier?: number | null
   input_usage_correction_enabled?: boolean
   input_usage_allowance_percent?: number
   name: string
@@ -801,6 +827,8 @@ export interface CreateApiKeyRequest {
 }
 
 export interface UpdateApiKeyRequest {
+  group_routing?: APIKeyGroupRouting
+  max_rate_multiplier?: number | null
   input_usage_correction_enabled?: boolean
   input_usage_allowance_percent?: number
   name?: string
@@ -1847,7 +1875,14 @@ export type UsageRequestType = 'unknown' | 'sync' | 'stream' | 'ws_v2' | 'cyber'
 export type ImageSizeSource = 'output' | 'input' | 'default' | 'legacy'
 export type ImageSizeBreakdown = Record<string, number>
 
+export interface RoutingTrace {
+  candidates?: Array<{group_id: number; rate: number; ttft_eff: number; score: number}>
+  mode: string; model: string; endpoint: string; degraded?: boolean; selected_group_id?: number
+  attempts: Array<{group_id: number; duration_ms: number; ttft_ms?: number; rate: number; reason: string; status: number}>
+}
+
 export interface UsageLog {
+  routing_trace?: RoutingTrace
   id: number
   user_id: number
   api_key_id: number
@@ -2292,6 +2327,7 @@ export interface UserErrorRequest {
 }
 
 export interface UserErrorRequestDetail extends UserErrorRequest {
+  routing_trace?: RoutingTrace
   error_body: string
   upstream_status_code?: number
 }

@@ -502,3 +502,16 @@ export const groupsAPI = {
 }
 
 export default groupsAPI
+
+export interface GroupRoutingHealth {
+  group_id: number; model: string; endpoint: string; stream: boolean
+  state: 'closed' | 'open' | 'half-open'; p50: number; p95: number
+  failure_rate: number; samples: number; degraded: boolean
+}
+export async function getRoutingHealth(groupId: number): Promise<GroupRoutingHealth[]> {
+  const { data } = await apiClient.get<GroupRoutingHealth[]>(`/admin/groups/${groupId}/routing-health`)
+  return data
+}
+export async function resetRoutingHealth(groupId: number, row: GroupRoutingHealth): Promise<void> {
+  await apiClient.post(`/admin/groups/${groupId}/routing-health/reset`, { model: row.model, endpoint: row.endpoint, stream: row.stream })
+}

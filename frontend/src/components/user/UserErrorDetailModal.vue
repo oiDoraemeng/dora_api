@@ -15,6 +15,7 @@
 
     <!-- Detail content -->
     <div v-else-if="detail" class="space-y-4 text-sm">
+      <GroupRoutingTrace :trace="detail.routing_trace" />
       <div class="grid grid-cols-2 gap-x-6 gap-y-3">
         <!-- Time -->
         <div>
@@ -71,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupRoutingTrace from '@/components/common/GroupRoutingTrace.vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'

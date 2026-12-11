@@ -131,6 +131,7 @@
         </template>
 
         <template #cell-group="{ row }">
+          <button v-if="row.routing_trace" type="button" class="mr-2 text-xs text-primary-600 underline" @click="routingTrace = row.routing_trace">{{ t('keys.smart.trace') }}</button>
           <span v-if="row.group" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
             {{ row.group.name }}
           </span>
@@ -557,9 +558,13 @@
       </div>
     </div>
   </Teleport>
+  <BaseDialog :show="!!routingTrace" :title="t('keys.smart.trace')" width="wide" @close="routingTrace = null"><GroupRoutingTrace :trace="routingTrace" /></BaseDialog>
 </template>
 
 <script setup lang="ts">
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import GroupRoutingTrace from '@/components/common/GroupRoutingTrace.vue'
+import type { RoutingTrace } from '@/types'
 import { computed, nextTick, ref, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -645,6 +650,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const appStore = useAppStore()
+const routingTrace = ref<RoutingTrace | null>(null)
 const copiedRequestId = ref<string | null>(null)
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint

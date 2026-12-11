@@ -951,6 +951,7 @@ export interface OpsErrorLog {
 }
 
 export interface OpsErrorDetail extends OpsErrorLog {
+  routing_trace?: import('@/types').RoutingTrace
   error_body: string
 
   // Upstream context (optional; enriched by gateway services)

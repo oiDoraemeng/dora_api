@@ -57,11 +57,15 @@ func prepareSmartGroupRouting(c *gin.Context, svc *service.APIKeyService, key *s
 			session = u.SessionID
 		}
 	}
+	if session == "" {
+		session = service.GroupRoutingContentSessionSeed(body, endpoint, key.ID)
+	}
 	if session != "" {
 		hash := sha256.Sum256([]byte(fmt.Sprintf("%d:%s", key.ID, session)))
 		session = fmt.Sprintf("%x", hash[:])
 	}
-	r := &service.GroupRoutingRequest{Key: key, Body: append([]byte(nil), body...), Model: model, Endpoint: endpoint, Stream: stream, Session: session, PricingAt: time.Now(), Options: service.ResolveGroupRoutingOptions(key.GroupRouting, model, stream)}
+	forcedPlatform, _ := GetForcePlatformFromContext(c)
+	r := &service.GroupRoutingRequest{ForcePlatform: forcedPlatform, Key: key, Body: append([]byte(nil), body...), Model: model, Endpoint: endpoint, Stream: stream, Session: session, PricingAt: time.Now(), Options: service.ResolveGroupRoutingOptions(key.GroupRouting, model, stream)}
 	ctx := context.WithValue(c.Request.Context(), ctxkey.UserID, key.User.ID)
 	c.Request = c.Request.WithContext(service.WithGroupRoutingRequest(ctx, r))
 	requestmodel.ResetRequestBody(c.Request, r.Body)

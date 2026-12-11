@@ -765,6 +765,9 @@ func (r *apiKeyRepository) SearchAPIKeys(ctx context.Context, userID int64, keyw
 func (r *apiKeyRepository) ClearGroupIDByGroupID(ctx context.Context, groupID int64) (int64, error) {
 	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, `
 		UPDATE api_keys AS k SET
+            group_routing = jsonb_set(COALESCE(k.group_routing, '{}'::jsonb), '{members}', COALESCE((
+                SELECT jsonb_agg(member) FROM jsonb_array_elements(COALESCE(k.group_routing->'members','[]'::jsonb)) AS members(member)
+                WHERE (member->>'group_id')::bigint <> $1), '[]'::jsonb)),
 		    group_ids = COALESCE((SELECT jsonb_agg(value ORDER BY ord)
 		        FROM jsonb_array_elements(k.group_ids) WITH ORDINALITY AS g(value, ord)
 		        WHERE value <> to_jsonb($1::bigint)), '[]'::jsonb),
@@ -783,6 +786,14 @@ func (r *apiKeyRepository) ClearGroupIDByGroupID(ctx context.Context, groupID in
 func (r *apiKeyRepository) UpdateGroupIDByUserAndGroup(ctx context.Context, userID, oldGroupID, newGroupID int64) (int64, error) {
 	result, err := clientFromContext(ctx, r.client).ExecContext(ctx, `
 		UPDATE api_keys AS k SET
+            group_routing = CASE WHEN k.group_routing->>'mode' = 'priority' THEN
+                jsonb_set(k.group_routing, '{members}', COALESCE((SELECT jsonb_agg(member ORDER BY ord) FROM (
+                    SELECT DISTINCT ON (gid) gid, member, ord FROM (
+                        SELECT CASE WHEN (member->>'group_id')::bigint = $2 THEN $3 ELSE (member->>'group_id')::bigint END AS gid,
+                            CASE WHEN (member->>'group_id')::bigint = $2 THEN jsonb_set(member,'{group_id}',to_jsonb($3::bigint)) ELSE member END AS member, ord
+                        FROM jsonb_array_elements(k.group_routing->'members') WITH ORDINALITY AS members(member,ord)
+                    ) mapped ORDER BY gid,ord
+                ) distinct_members), '[]'::jsonb)) ELSE k.group_routing END,
 		    group_ids = (SELECT jsonb_agg(gid ORDER BY first_ord) FROM (
 		        SELECT CASE WHEN (value #>> '{}')::bigint = $2 THEN $3 ELSE (value #>> '{}')::bigint END AS gid,
 		            MIN(ord) AS first_ord

@@ -4,6 +4,7 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"time"
@@ -25,6 +26,12 @@ type UsageLogCreate struct {
 	mutation *UsageLogMutation
 	hooks    []Hook
 	conflict []sql.ConflictOption
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (_c *UsageLogCreate) SetRoutingTrace(v jsontext.Value) *UsageLogCreate {
+	_c.mutation.SetRoutingTrace(v)
+	return _c
 }
 
 // SetUserID sets the "user_id" field.
@@ -1009,6 +1016,10 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec = sqlgraph.NewCreateSpec(usagelog.Table, sqlgraph.NewFieldSpec(usagelog.FieldID, field.TypeInt64))
 	)
 	_spec.OnConflict = _c.conflict
+	if value, ok := _c.mutation.RoutingTrace(); ok {
+		_spec.SetField(usagelog.FieldRoutingTrace, field.TypeJSON, value)
+		_node.RoutingTrace = value
+	}
 	if value, ok := _c.mutation.RequestID(); ok {
 		_spec.SetField(usagelog.FieldRequestID, field.TypeString, value)
 		_node.RequestID = value
@@ -1277,7 +1288,7 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 // of the `INSERT` statement. For example:
 //
 //	client.UsageLog.Create().
-//		SetUserID(v).
+//		SetRoutingTrace(v).
 //		OnConflict(
 //			// Update the row with the new values
 //			// the was proposed for insertion.
@@ -1286,7 +1297,7 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.UsageLogUpsert) {
-//			SetUserID(v+v).
+//			SetRoutingTrace(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *UsageLogCreate) OnConflict(opts ...sql.ConflictOption) *UsageLogUpsertOne {
@@ -1321,6 +1332,24 @@ type (
 		*sql.UpdateSet
 	}
 )
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (u *UsageLogUpsert) SetRoutingTrace(v jsontext.Value) *UsageLogUpsert {
+	u.Set(usagelog.FieldRoutingTrace, v)
+	return u
+}
+
+// UpdateRoutingTrace sets the "routing_trace" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateRoutingTrace() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldRoutingTrace)
+	return u
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (u *UsageLogUpsert) ClearRoutingTrace() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldRoutingTrace)
+	return u
+}
 
 // SetUserID sets the "user_id" field.
 func (u *UsageLogUpsert) SetUserID(v int64) *UsageLogUpsert {
@@ -2211,6 +2240,27 @@ func (u *UsageLogUpsertOne) Update(set func(*UsageLogUpsert)) *UsageLogUpsertOne
 		set(&UsageLogUpsert{UpdateSet: update})
 	}))
 	return u
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (u *UsageLogUpsertOne) SetRoutingTrace(v jsontext.Value) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetRoutingTrace(v)
+	})
+}
+
+// UpdateRoutingTrace sets the "routing_trace" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateRoutingTrace() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateRoutingTrace()
+	})
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (u *UsageLogUpsertOne) ClearRoutingTrace() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearRoutingTrace()
+	})
 }
 
 // SetUserID sets the "user_id" field.
@@ -3335,7 +3385,7 @@ func (_c *UsageLogCreateBulk) ExecX(ctx context.Context) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.UsageLogUpsert) {
-//			SetUserID(v+v).
+//			SetRoutingTrace(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *UsageLogCreateBulk) OnConflict(opts ...sql.ConflictOption) *UsageLogUpsertBulk {
@@ -3409,6 +3459,27 @@ func (u *UsageLogUpsertBulk) Update(set func(*UsageLogUpsert)) *UsageLogUpsertBu
 		set(&UsageLogUpsert{UpdateSet: update})
 	}))
 	return u
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (u *UsageLogUpsertBulk) SetRoutingTrace(v jsontext.Value) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetRoutingTrace(v)
+	})
+}
+
+// UpdateRoutingTrace sets the "routing_trace" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateRoutingTrace() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateRoutingTrace()
+	})
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (u *UsageLogUpsertBulk) ClearRoutingTrace() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearRoutingTrace()
+	})
 }
 
 // SetUserID sets the "user_id" field.

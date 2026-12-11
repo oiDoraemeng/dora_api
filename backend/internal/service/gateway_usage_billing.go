@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -360,6 +362,14 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 }
 
 func applyUsageBilling(ctx context.Context, requestID string, usageLog *UsageLog, p *postUsageBillingParams, deps *billingDeps, repo UsageBillingRepository) (bool, error) {
+	if a := GroupRoutingAttemptFromContext(ctx); a != nil && a.Discarded {
+		// Preserve measured upstream usage under an attempt-specific ID without
+		// consuming user balance, subscriptions, key quotas or deduplication IDs.
+		sum := sha256.Sum256([]byte(fmt.Sprintf("%s:group:%d", requestID, a.GroupID)))
+		usageLog.RequestID = fmt.Sprintf("routing-failed-%x", sum[:20])
+		usageLog.ActualCost = 0
+		return false, nil
+	}
 	if p == nil || deps == nil {
 		return false, nil
 	}
@@ -633,6 +643,11 @@ func (s *GatewayService) billingDeps() *billingDeps {
 }
 
 func writeUsageLogBestEffort(ctx context.Context, repo UsageLogRepository, usageLog *UsageLog, logKey string) {
+	if usageLog != nil {
+		if a := GroupRoutingAttemptFromContext(ctx); a != nil && a.Discarded {
+			usageLog.ActualCost = 0
+		}
+	}
 	if repo == nil || usageLog == nil {
 		return
 	}
@@ -1515,6 +1530,7 @@ func (s *GatewayService) buildRecordUsageLog(
 		)
 	}
 	usageLog := &UsageLog{
+		RoutingTrace:             RoutingTraceFromContext(ctx),
 		UserID:                   user.ID,
 		APIKeyID:                 apiKey.ID,
 		AccountID:                account.ID,

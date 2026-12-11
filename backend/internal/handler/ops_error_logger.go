@@ -1210,7 +1210,7 @@ func OpsErrorLoggerMiddleware(ops *service.OpsService) gin.HandlerFunc {
 
 		phase, isBusinessLimited, errorOwner, errorSource := classifyOpsErrorLog(c, normalizedType, parsed.Message, parsed.Code, status)
 
-		entry := &service.OpsInsertErrorLogInput{
+		entry := &service.OpsInsertErrorLogInput{RoutingTrace: groupRoutingTraceForLog(c),
 			RequestID:       requestID,
 			ClientRequestID: clientRequestID,
 
@@ -1308,7 +1308,7 @@ func logOpsRecoveredUpstream(c *gin.Context, ops *service.OpsService, finalStatu
 		return
 	}
 
-	entry := &service.OpsInsertErrorLogInput{StatusCode: finalStatus}
+	entry := &service.OpsInsertErrorLogInput{RoutingTrace: groupRoutingTraceForLog(c), StatusCode: finalStatus}
 	applyOpsUpstreamFieldsFromContext(c, entry)
 	if len(entry.UpstreamErrors) > 0 {
 		visibleEvents := make([]*service.OpsUpstreamErrorEvent, 0, len(entry.UpstreamErrors))
@@ -1524,7 +1524,7 @@ func logOpsStreamErrorValue(c *gin.Context, ops *service.OpsService, wireStatus 
 		}
 	}
 
-	entry := &service.OpsInsertErrorLogInput{
+	entry := &service.OpsInsertErrorLogInput{RoutingTrace: groupRoutingTraceForLog(c),
 		RequestID:       requestID,
 		ClientRequestID: clientRequestID,
 

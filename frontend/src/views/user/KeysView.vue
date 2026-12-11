@@ -483,11 +483,20 @@
     <BaseDialog
       :show="showCreateModal || showEditModal"
       :title="showEditModal ? t('keys.editKey') : t('keys.createKey')"
-      width="normal"
+      width="extra-wide"
+      panel-class="key-editor-dialog"
+      body-class="key-editor-body"
       @close="closeModals"
     >
-      <form id="key-form" @submit.prevent="handleSubmit" class="space-y-5">
-        <div>
+      <template #title>
+        <span class="key-editor-title">
+          <span class="key-editor-title-icon"><Icon name="key" size="md" /></span>
+          <span>{{ showEditModal ? t('keys.editKey') : t('keys.createKey') }}<small>{{ t('keys.editor.subtitle') }}</small></span>
+        </span>
+      </template>
+      <form id="key-form" @submit.prevent="handleSubmit" @invalid.capture="revealInvalidField" class="key-editor-form">
+        <div class="key-editor-basics">
+        <div class="key-editor-name">
           <label class="input-label">{{ t('keys.nameLabel') }}</label>
           <input
             v-model="formData.name"
@@ -498,10 +507,19 @@
             data-tour="key-form-name"
           />
         </div>
-
-        <fieldset v-if="!showEditModal" data-tour="key-form-provider">
-          <legend class="input-label">{{ t('keys.providerLabel') }}</legend>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div class="key-editor-summary"><span class="key-editor-summary-icon"><Icon name="grid" size="md" /></span><div><strong>{{ formData.group_ids.length }} <span>{{ t('keys.editor.groupsUnit') }}</span></strong><small>{{ t('keys.editor.oneKey') }}</small></div></div>
+        </div>
+        <div class="key-editor-tabs" role="tablist" :aria-label="t('keys.editor.sections')" @keydown="handleEditorTabKey">
+          <button id="key-groups-tab" type="button" role="tab" :tabindex="editorTab === 'groups' ? 0 : -1" :aria-selected="editorTab === 'groups'" aria-controls="key-groups-panel" :class="{ 'is-active': editorTab === 'groups' }" @click="editorTab = 'groups'"><Icon name="grid" size="sm" />{{ t('keys.editor.groupsTab') }}<span>{{ formData.group_ids.length }}</span></button>
+          <button id="key-settings-tab" type="button" role="tab" :tabindex="editorTab === 'settings' ? 0 : -1" :aria-selected="editorTab === 'settings'" aria-controls="key-settings-panel" :class="{ 'is-active': editorTab === 'settings' }" @click="editorTab = 'settings'"><Icon name="shield" size="sm" />{{ t('keys.editor.settingsTab') }}</button>
+        </div>
+        <fieldset id="key-groups-panel" v-show="editorTab === 'groups'" class="key-groups-workspace" data-editor-panel="groups" data-tour="key-form-group" role="tabpanel" aria-labelledby="key-groups-tab">
+          <legend class="sr-only">{{ t('keys.groupLabel') }}</legend>
+          <section class="key-group-catalog">
+            <div class="key-section-heading"><div><h4>{{ t('keys.editor.availableGroups') }}</h4><p>{{ t('keys.editor.availableHint') }}</p></div><span class="key-count-badge">{{ formGroupOptions.length }}</span></div>
+        <fieldset v-if="!showEditModal" data-tour="key-form-provider" class="key-provider-filter">
+          <legend class="sr-only">{{ t('keys.providerLabel') }}</legend>
+          <div class="key-provider-grid">
             <label
               v-for="provider in createProviderOptions"
               :key="provider.value"
@@ -518,59 +536,42 @@
                 @change="selectCreateProvider(provider.value)"
               />
               <span
-                class="flex h-full flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
-                :class="provider.count > 0 && 'hover:border-primary-300 dark:hover:border-primary-700'"
+                class="key-provider-chip"
+                :class="{ 'is-selected': createProvider === provider.value, 'is-disabled': provider.count === 0 }"
               >
-                <span class="flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
+                <span class="key-provider-icons" aria-hidden="true">
                   <span
                     v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
                     :key="platform"
-                    class="flex h-8 w-8 items-center justify-center rounded-lg"
-                    :class="platformBadgeLightClass(platform)"
+                    class="flex items-center justify-center"
                   >
-                    <PlatformIcon :platform="platform" size="lg" />
+                    <PlatformIcon :platform="platform" size="sm" />
                   </span>
                 </span>
-                <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ provider.label }}</span>
-              </span>
-              <span
-                v-if="createProvider === provider.value"
-                class="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-500 text-white"
-                aria-hidden="true"
-              >
-                <Icon name="check" size="xs" :stroke-width="3" />
+                <span>{{ provider.label }}</span>
               </span>
             </label>
           </div>
-          <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400" aria-live="polite">
+          <p v-if="groups.length === 0" class="mt-2 text-xs leading-5 text-gray-500 dark:text-gray-400" aria-live="polite">
             {{ groups.length === 0 ? t('common.noGroupsAvailable') : t(`keys.providerHints.${createProvider}`) }}
           </p>
         </fieldset>
-
-        <fieldset data-tour="key-form-group">
-          <legend class="input-label">{{ t('keys.groupLabel') }}</legend>
-          <p class="mb-2 text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('keys.aggregateGroupHint') }}</p>
-          <div v-if="formData.group_ids.length" class="mb-3 flex flex-wrap gap-2">
-            <button v-for="id in formData.group_ids" :key="id" type="button" class="flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 text-xs text-primary-700 dark:bg-primary-900/30 dark:text-primary-300" @click="formData.group_ids = formData.group_ids.filter((value) => value !== id); syncPrimaryGroup()">
-              {{ groupOptions.find((group) => group.value === id)?.label || id }}
-              <Icon name="x" size="xs" />
-            </button>
-          </div>
-          <div class="grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-2 dark:border-dark-600 dark:bg-dark-900/50">
+          <div class="key-group-search"><Icon name="search" size="sm" /><input v-model="formGroupSearch" type="search" class="input" :placeholder="t('keys.searchGroups')" :aria-label="t('keys.searchGroups')" /></div>
+          <div class="key-group-options">
             <label
               v-for="option in formGroupOptions"
               :key="option.value"
-              class="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent bg-white p-3 transition-colors hover:border-primary-300 dark:bg-dark-800 dark:hover:border-primary-700"
-              :class="formData.group_ids.includes(option.value) ? 'border-primary-500 bg-primary-50/70 dark:border-primary-500 dark:bg-primary-500/10' : ''"
+              class="key-group-option"
+              :class="{ 'is-selected': formData.group_ids.includes(option.value) }"
             >
               <input
                 v-model="formData.group_ids"
                 type="checkbox"
                 :value="option.value"
-                class="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                class="peer sr-only"
                 @change="syncPrimaryGroup"
               />
-              <span class="min-w-0 flex-1">
+              <span class="key-group-option-details">
                 <GroupOptionItem
                   :name="option.label"
                   :platform="option.platform"
@@ -583,18 +584,34 @@
                   :peak-rate-multiplier="option.peakRateMultiplier"
                   :description="option.description"
                   :selected="formData.group_ids.includes(option.value)"
+                  :show-checkmark="false"
                 />
               </span>
+              <span class="key-group-add" aria-hidden="true"><Icon :name="formData.group_ids.includes(option.value) ? 'check' : 'plus'" size="sm" /></span>
             </label>
-            <p v-if="formGroupOptions.length === 0" class="px-2 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
+            <p v-if="formGroupOptions.length === 0" class="key-catalog-empty">
               {{ t('common.noGroupsAvailable') }}
             </p>
           </div>
-          <p v-if="formData.group_ids.length > 1" class="mt-2 text-xs text-primary-600 dark:text-primary-400">
-            {{ t('keys.aggregateGroupCount', { count: formData.group_ids.length }) }}
-          </p>
+          <p class="key-catalog-note"><Icon name="infoCircle" size="sm" />{{ t('keys.editor.catalogNote') }}</p>
+          </section>
+          <section class="key-routing-panel">
+            <div class="key-section-heading"><div><h4>{{ t('keys.editor.selectedGroups') }}</h4><p>{{ t('keys.editor.selectedHint') }}</p></div><span class="key-count-badge is-accent">{{ formData.group_ids.length }}</span></div>
+            <div v-if="!formData.group_ids.length" class="key-selection-empty"><span class="key-selection-empty-icon"><Icon name="grid" size="xl" /></span><strong>{{ t('keys.editor.emptyTitle') }}</strong><p>{{ t('keys.editor.emptyHint') }}</p></div>
+            <div v-else class="key-selected-list">
+              <div v-for="(id, index) in formData.group_ids" :key="id" class="key-selected-card">
+                <div class="key-selected-row"><span class="key-selected-number">{{ index + 1 }}</span><span class="key-selected-name" :title="groupOptions.find((group) => group.value === id)?.label">{{ groupOptions.find((group) => group.value === id)?.label || id }}</span><div class="key-selected-actions"><button type="button" :disabled="index === 0" :aria-label="t('keys.moveGroupUp')" @click="moveGroup(index, -1)"><Icon name="arrowUp" size="sm" /></button><button type="button" :disabled="index === formData.group_ids.length - 1" :aria-label="t('keys.moveGroupDown')" @click="moveGroup(index, 1)"><Icon name="arrowDown" size="sm" /></button><button type="button" :aria-label="t('keys.removeGroup')" @click="formData.group_ids = formData.group_ids.filter((value) => value !== id); syncPrimaryGroup()"><Icon name="x" size="sm" /></button></div></div>
+                <div v-if="routingMode === 'priority' && formData.group_ids.length > 1" class="key-member-settings">
+                  <label>{{ t('keys.routingPriorityLabel') }}<input v-model.number="routingSettings[id].priority" class="input" type="number" min="1" max="1000" required /></label>
+                  <label>{{ t('keys.routingWeight') }}<input v-model.number="routingSettings[id].weight" class="input" type="number" min="1" max="1000" required /></label>
+                </div>
+              </div>
+            </div>
+            <SmartGroupRoutingEditor v-model="routingConfig" v-model:max-rate="maxRateMultiplier" />
+          </section>
         </fieldset>
-
+        <div id="key-settings-panel" v-show="editorTab === 'settings'" class="key-editor-settings" data-editor-panel="settings" role="tabpanel" aria-labelledby="key-settings-tab">
+          <div class="key-settings-intro"><h4>{{ t('keys.editor.settingsTitle') }}</h4><p>{{ t('keys.editor.settingsHint') }}</p></div>
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
           <div class="flex items-center justify-between">
@@ -996,9 +1013,10 @@
             </div>
           </div>
         </div>
+        </div>
       </form>
       <template #footer>
-        <div class="flex justify-end gap-3">
+        <div class="key-editor-footer"><span class="key-footer-summary"><span class="key-footer-dot"></span>{{ t('keys.editor.selectedCount', { count: formData.group_ids.length }) }}</span><div class="flex gap-3">
           <button @click="closeModals" type="button" class="btn btn-secondary">
             {{ t('common.cancel') }}
           </button>
@@ -1037,6 +1055,7 @@
                   : t('common.create')
             }}
           </button>
+        </div>
         </div>
       </template>
     </BaseDialog>
@@ -1206,7 +1225,7 @@
 </template>
 
 <script setup lang="ts">
-	import { ref, reactive, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+	import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -1232,14 +1251,15 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
 	import GroupBadge from '@/components/common/GroupBadge.vue'
 	import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-	import type { ApiKey, Group, PublicSettings, UpdateApiKeyRequest } from '@/types'
+import SmartGroupRoutingEditor from '@/components/keys/SmartGroupRoutingEditor.vue'
+	import type { ApiKey, Group, PublicSettings, UpdateApiKeyRequest, APIKeyGroupRouting } from '@/types'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
 import { maskApiKey } from '@/utils/maskApiKey'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import { platformBadgeLightClass } from '@/utils/platformColors'
 import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
+import './key-editor.css'
 import {
   CC_SWITCH_USAGE_SCRIPT,
   buildCcSwitchImportDeeplink,
@@ -1543,10 +1563,31 @@ const createProviderOptions = computed(() => KEY_GROUP_PROVIDERS.map((value) => 
   count: groups.value.filter((group) => getKeyGroupProvider(group.platform) === value).length
 })))
 
-const formGroupOptions = computed(() => showEditModal.value
-  ? groupOptions.value
-  : groupOptions.value.filter((group) => getKeyGroupProvider(group.platform) === createProvider.value)
-)
+const formGroupSearch = ref('')
+const editorTab = ref<'groups' | 'settings'>('groups')
+const handleEditorTabKey = async (event: KeyboardEvent) => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  event.preventDefault()
+  editorTab.value = event.key === 'Home' ? 'groups' : event.key === 'End' ? 'settings' : editorTab.value === 'groups' ? 'settings' : 'groups'
+  await nextTick()
+  document.getElementById(`key-${editorTab.value}-tab`)?.focus()
+}
+const revealInvalidField = (event: Event) => {
+  const panel = (event.target as HTMLElement)?.closest<HTMLElement>('[data-editor-panel]')
+  if (panel?.dataset.editorPanel === 'settings') editorTab.value = 'settings'
+  else editorTab.value = 'groups'
+}
+const routingConfig = ref<APIKeyGroupRouting>({ mode: 'legacy', members: [] })
+const routingMode = computed(() => routingConfig.value.mode)
+const maxRateMultiplier = ref<number | null>(null)
+const routingSettings = ref<Record<number, { priority: number; weight: number }>>({})
+const formGroupOptions = computed(() => {
+  const query = formGroupSearch.value.trim().toLowerCase()
+  return groupOptions.value.filter((group) =>
+    (showEditModal.value || getKeyGroupProvider(group.platform) === createProvider.value) &&
+    (!query || group.label.toLowerCase().includes(query) || (group.description || '').toLowerCase().includes(query))
+  )
+})
 
 const selectCreateProvider = (provider: KeyGroupProvider) => {
   if (createProvider.value === provider) return
@@ -1557,6 +1598,20 @@ const syncPrimaryGroup = () => {
   const validGroupIds = [...new Set(formData.value.group_ids.filter((id) => groupOptions.value.some((group) => group.value === id)))]
   formData.value.group_ids = validGroupIds
   formData.value.group_id = validGroupIds[0] ?? null
+  for (const id of validGroupIds) {
+    if (!routingSettings.value[id]) routingSettings.value[id] = { priority: 1, weight: 1 }
+  }
+}
+
+const moveGroup = (index: number, direction: -1 | 1) => {
+  const target = index + direction
+  if (target < 0 || target >= formData.value.group_ids.length) return
+  const ids = [...formData.value.group_ids]
+  const item = ids[index]
+  ids[index] = ids[target]
+  ids[target] = item
+  formData.value.group_ids = ids
+  syncPrimaryGroup()
 }
 
 // Also handles groups arriving after the create dialog has already opened.
@@ -1716,7 +1771,11 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
 }
 
 const editKey = (key: ApiKey) => {
+  editorTab.value = 'groups'
   selectedKey.value = key
+  routingConfig.value = JSON.parse(JSON.stringify(key.group_routing ?? { mode: 'legacy', members: [] }))
+  maxRateMultiplier.value = key.max_rate_multiplier ?? null
+  routingSettings.value = Object.fromEntries((key.group_routing?.members ?? []).map((member) => [member.group_id, { priority: member.priority, weight: member.weight }]))
   const hasIPRestriction = (key.ip_whitelist?.length > 0) || (key.ip_blacklist?.length > 0)
   const hasExpiration = !!key.expires_at
   formData.value = {
@@ -1740,6 +1799,9 @@ const editKey = (key: ApiKey) => {
     enable_expiration: hasExpiration,
     expiration_preset: 'custom',
     expiration_date: key.expires_at ? formatDateTimeLocal(key.expires_at) : ''
+  }
+  for (const id of formData.value.group_ids) {
+    if (!routingSettings.value[id]) routingSettings.value[id] = { priority: 1, weight: 1 }
   }
   showEditModal.value = true
 }
@@ -1830,6 +1892,7 @@ const handleSubmit = async () => {
   syncPrimaryGroup()
   // At least one group is required; the first selected group remains the legacy primary group.
   if (formData.value.group_ids.length === 0) {
+    editorTab.value = 'groups'
     appStore.showError(t('keys.groupRequired'))
     return
   }
@@ -1837,10 +1900,12 @@ const handleSubmit = async () => {
   // Validate custom key if enabled
   if (!showEditModal.value && formData.value.use_custom_key) {
     if (!formData.value.custom_key) {
+      editorTab.value = 'settings'
       appStore.showError(t('keys.customKeyRequired'))
       return
     }
     if (customKeyError.value) {
+      editorTab.value = 'settings'
       appStore.showError(customKeyError.value)
       return
     }
@@ -1885,6 +1950,9 @@ const handleSubmit = async () => {
     input_usage_correction_enabled: formData.value.input_usage_correction_enabled,
     input_usage_allowance_percent: formData.value.input_usage_allowance_percent
   } : undefined
+  const groupRouting: APIKeyGroupRouting = routingMode.value === 'priority'
+    ? { ...routingConfig.value, members: formData.value.group_ids.map((id) => ({ group_id: id, ...routingSettings.value[id] })) }
+    : { ...routingConfig.value }
   if (inputUsagePolicy && (!Number.isInteger(inputUsagePolicy.input_usage_allowance_percent) || inputUsagePolicy.input_usage_allowance_percent < 0 || inputUsagePolicy.input_usage_allowance_percent > 10000)) {
     appStore.showError(t('keys.inputUsageCorrection.invalid'))
     return
@@ -1897,6 +1965,8 @@ const handleSubmit = async () => {
         name: formData.value.name,
         group_id: formData.value.group_id,
         group_ids: formData.value.group_ids,
+        group_routing: groupRouting,
+        max_rate_multiplier: maxRateMultiplier.value,
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
         quota: quota,
@@ -1922,7 +1992,9 @@ const handleSubmit = async () => {
         expiresInDays,
         rateLimitData,
         inputUsagePolicy,
-        formData.value.group_ids
+        formData.value.group_ids,
+        groupRouting,
+        maxRateMultiplier.value
 
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
@@ -1965,6 +2037,11 @@ const handleDelete = async () => {
 const closeModals = () => {
   showCreateModal.value = false
   showEditModal.value = false
+  formGroupSearch.value = ''
+  editorTab.value = 'groups'
+  routingConfig.value = { mode: 'legacy', members: [] }
+  maxRateMultiplier.value = null
+  routingSettings.value = {}
   selectedKey.value = null
   formData.value = {
     input_usage_correction_enabled: false,

@@ -89,6 +89,7 @@ func (w *groupRoutingWriter) Write(p []byte) (int, error) {
 				if w.onContent != nil {
 					w.onContent()
 				}
+				w.observeFailure(w.frame.Bytes())
 				return len(p), w.commitLocked()
 			}
 		}
@@ -104,7 +105,7 @@ func (w *groupRoutingWriter) observeFailure(p []byte) {
 		}
 		data := bytes.TrimSpace(line[5:])
 		kind := gjson.GetBytes(data, "type").String()
-		if kind == "error" || kind == "response.failed" || gjson.GetBytes(data, "error").Exists() {
+		if kind == "error" || kind == "response.failed" || gjson.GetBytes(data, "error").Exists() || service.GroupRoutingSafetyRefusal(data) {
 			w.streamFailure = string(data)
 		}
 	}

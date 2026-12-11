@@ -65,7 +65,15 @@ func (e *GroupRoutingExecutor) Wrap(terminal gin.HandlerFunc, policies ...gin.Ha
 		adapter := engines[path]
 		if adapter == nil {
 			adapter = gin.New()
-			chain := append([]gin.HandlerFunc{}, policies...)
+			chain := []gin.HandlerFunc{func(ac *gin.Context) {
+				attempt := service.GroupRoutingAttemptFromContext(ac.Request.Context())
+				if attempt.Request.ForcePlatform != "" {
+					ac.Set(string(middleware.ContextKeyForcePlatform), attempt.Request.ForcePlatform)
+				}
+				ac.Next()
+				attempt.ContextValues = ac.Keys
+			}}
+			chain = append(chain, policies...)
 			chain = append(chain, terminal)
 			adapter.Handle(http.MethodPost, path, chain...)
 			engines[path] = adapter
@@ -82,6 +90,9 @@ func (e *GroupRoutingExecutor) candidates(ctx context.Context, r *service.GroupR
 	}
 	out := []service.GroupRoutingCandidate{}
 	for i, g := range groups {
+		if r.ForcePlatform != "" && g.Platform != r.ForcePlatform && g.Platform != service.PlatformComposite {
+			continue
+		}
 		if !g.ModelAllowlist.Allows(r.Model) {
 			continue
 		}
@@ -169,6 +180,12 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 	if len(available) > r.Options.MaxSwitches+1 {
 		available = available[:r.Options.MaxSwitches+1]
 	}
+	var discarded []*service.GroupRoutingAttempt
+	defer func() {
+		for _, attempt := range discarded {
+			attempt.RunUsageTasks()
+		}
+	}()
 	for i, candidate := range available {
 		if candidate.Health.State != "closed" && forcedProbe != candidate.GroupID && !e.health.Probe(ctx, candidate.Health.GroupHealthKey, candidate.Health.Generation, r.Options.TotalTimeout, false) {
 			continue
@@ -192,7 +209,7 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 		a.StartHook = func() {
 			timerMu.Lock()
 			defer timerMu.Unlock()
-			totalTimer = time.AfterFunc(r.Options.TotalTimeout, func() { cancel(errGroupTotal) })
+			totalTimer = time.AfterFunc(r.Options.TotalTimeout, func() { a.CancelAttempt(errGroupTotal) })
 			if r.Stream && i < len(available)-1 {
 				firstTimer = time.AfterFunc(r.Options.FirstTokenTimeout, func() { a.ExpireBeforeContent(errGroupTTFT) })
 			}
@@ -207,9 +224,7 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 			timerMu.Unlock()
 		}
 		stopClient := context.AfterFunc(ctx, func() {
-			if !a.ContentStarted() {
-				cancel(ctx.Err())
-			}
+			a.ExpireBeforeContent(ctx.Err())
 		})
 		stopKeepalive := make(chan struct{})
 		keepaliveDone := make(chan struct{})
@@ -237,6 +252,7 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 		requestmodel.ResetRequestBody(request, r.Body)
 		attemptStart := time.Now()
 		adapter.ServeHTTP(writer, request)
+		defer a.ReleaseReservations()
 		close(stopKeepalive)
 		<-keepaliveDone
 		stopClient()
@@ -258,7 +274,7 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 				status = 502
 			}
 		}
-		if r.Stream && !a.ContentStarted() && status < 400 && cause == nil {
+		if ((!r.Stream && len(responseBody) == 0) || (r.Stream && !a.ContentStarted())) && status < 400 && cause == nil {
 			status = 502
 		}
 		reason, retry, healthFailure := classifyGroupRoutingResult(status, responseBody, cause)
@@ -276,7 +292,7 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 			ttft = r.Options.FirstTokenTimeout
 		}
 		trace.Attempts = append(trace.Attempts, service.GroupRoutingAttemptTrace{GroupID: candidate.GroupID, DurationMS: duration.Milliseconds(), TTFTMS: ttft.Milliseconds(), Reason: reason, Status: status, Rate: candidate.Rate})
-		if healthFailure || reason == "success" {
+		if ctx.Err() == nil && (healthFailure || reason == "success") {
 			sample := ttft.Seconds()
 			if sample <= 0 {
 				sample = duration.Seconds()
@@ -284,6 +300,9 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 			e.health.Record(ctx, candidate.Health.GroupHealthKey, candidate.Health.Generation, sample, healthFailure, parseRoutingRetryAfter(writer.Header().Get("Retry-After")))
 		}
 		if !retry {
+			for key, value := range a.ContextValues {
+				c.Set(key, value)
+			}
 			if reason == "success" || content {
 				trace.SelectedGroupID = candidate.GroupID
 				if r.Session != "" {
@@ -293,16 +312,32 @@ func (e *GroupRoutingExecutor) execute(c *gin.Context, r *service.GroupRoutingRe
 			}
 			cancel(nil)
 			if !content {
-				writer.Commit()
+				if r.Stream && c.Writer.Written() && (status >= 400 || reason == "content_refused") {
+					payload := gin.H{"error": gin.H{"type": reason, "message": "Request could not be completed"}}
+					raw, _ := json.Marshal(payload)
+					_, _ = fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", raw)
+					c.Writer.Flush()
+				} else {
+					writer.Commit()
+				}
 			}
 			e.recordTrace(c, trace)
 			c.Abort()
 			return
 		}
+		a.Discarded = true
+		a.ReleaseReservations()
+		discarded = append(discarded, a)
 		cancel(cause)
 	}
 	e.recordTrace(c, trace)
 	payload := gin.H{"error": gin.H{"type": "group_routing_exhausted", "message": "All eligible groups are unavailable", "attempts": trace.Attempts}}
+	if r.Endpoint == "messages" {
+		payload["type"] = "error"
+	}
+	if r.Endpoint == "gemini" {
+		payload["error"] = gin.H{"code": 503, "status": "UNAVAILABLE", "message": "All eligible groups are unavailable", "details": trace.Attempts}
+	}
 	if c.Writer.Written() {
 		raw, _ := json.Marshal(payload)
 		_, _ = fmt.Fprintf(c.Writer, "event: error\ndata: %s\n\n", raw)
@@ -343,15 +378,27 @@ func classifyGroupRoutingResult(status int, body []byte, cause error) (reason st
 		if errors.Is(cause, context.Canceled) {
 			return "client_canceled", false, false
 		}
-		return cause.Error(), true, true
+		switch {
+		case errors.Is(cause, errGroupTTFT):
+			return "ttft_timeout", true, true
+		case errors.Is(cause, errGroupDeadline):
+			return "routing_deadline", true, true
+		case errors.Is(cause, errGroupTotal):
+			return "total_timeout", true, true
+		default:
+			return "conn_error", true, true
+		}
 	}
-	code := strings.ToLower(gjson.GetBytes(body, "error.code").String() + " " + gjson.GetBytes(body, "error.type").String() + " " + gjson.GetBytes(body, "error.message").String())
-	for _, stop := range []string{"moderation", "content_policy", "content_filter", "safety", "api_key", "insufficient_balance", "user_rpm", "user account"} {
+	code := strings.ToLower(gjson.GetBytes(body, "error.code").String() + " " + gjson.GetBytes(body, "error.type").String() + " " + gjson.GetBytes(body, "error.message").String() + " " + gjson.GetBytes(body, "code").String() + " " + gjson.GetBytes(body, "message").String())
+	if service.GroupRoutingSafetyRefusal(body) {
+		return "content_refused", false, false
+	}
+	for _, stop := range []string{"moderation", "content_policy", "content_filter", "safety", "api_key", "api key", "insufficient_balance", "insufficient account balance", "user_rpm", "user account"} {
 		if strings.Contains(code, stop) {
 			return "request_rejected", false, false
 		}
 	}
-	if strings.Contains(code, "subscription") || strings.Contains(code, "usage_limit_exceeded") || strings.Contains(code, "group_rpm") {
+	if strings.Contains(code, "subscription") || strings.Contains(code, "usage_limit_exceeded") || strings.Contains(code, "group_rpm") || strings.Contains(code, "daily limit") || strings.Contains(code, "weekly limit") || strings.Contains(code, "monthly limit") {
 		return "group_quota", true, false
 	}
 	if status == 429 {
@@ -360,11 +407,17 @@ func classifyGroupRoutingResult(status int, body []byte, cause error) (reason st
 	if status >= 500 {
 		return "upstream_5xx", true, true
 	}
+	if (status == 401 || status == 403) && (strings.Contains(code, "authentication") || strings.Contains(code, "insufficient_quota") || strings.Contains(code, "account")) {
+		return "account_unavailable", true, true
+	}
 	if status == 404 && (strings.Contains(code, "model") || strings.Contains(code, "support")) {
 		return "model_unsupported", true, false
 	}
 	if status >= 400 {
 		return "request_rejected", false, false
+	}
+	if gjson.GetBytes(body, "error").Exists() {
+		return "upstream_error", true, true
 	}
 	return "success", false, false
 }

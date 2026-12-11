@@ -4,7 +4,7 @@
  */
 
 import { apiClient } from './client'
-import type { ApiKey, CreateApiKeyRequest, UpdateApiKeyRequest, PaginatedResponse } from '@/types'
+import type { ApiKey, APIKeyGroupRouting, CreateApiKeyRequest, UpdateApiKeyRequest, PaginatedResponse } from '@/types'
 
 /**
  * List all API keys for current user
@@ -67,10 +67,14 @@ export async function create(
   expiresInDays?: number,
   rateLimitData?: { rate_limit_5h?: number; rate_limit_1d?: number; rate_limit_7d?: number },
   inputUsagePolicy?: { input_usage_correction_enabled: boolean; input_usage_allowance_percent: number },
-  groupIds?: number[]
+  groupIds?: number[],
+  groupRouting?: APIKeyGroupRouting,
+  maxRateMultiplier?: number | null
 
 ): Promise<ApiKey> {
   const payload: CreateApiKeyRequest = { name, ...inputUsagePolicy }
+  if (groupRouting) payload.group_routing = groupRouting
+  if (maxRateMultiplier !== undefined) payload.max_rate_multiplier = maxRateMultiplier
   if (groupId !== undefined) {
     payload.group_id = groupId
   }

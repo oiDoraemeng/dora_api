@@ -2443,6 +2443,14 @@ func setDefaults() {
 	viper.SetDefault("image_storage.secret_access_key", "")
 	viper.SetDefault("image_storage.public_base_url", "")
 
+	// Shared smart group routing health policy. Defaults register env-only keys.
+	for key, value := range map[string]any{
+		"window_seconds": 600, "window_samples": 50, "half_life_seconds": 120,
+		"min_samples": 10, "prior_seconds": 10, "consecutive_failures": 3,
+		"failure_rate": 0.5, "cooldown_seconds": 30, "max_cooldown_seconds": 300, "recovery_successes": 2,
+	} {
+		viper.SetDefault("group_routing."+key, value)
+	}
 	// Ops (vNext)
 	viper.SetDefault("ops.enabled", true)
 	viper.SetDefault("ops.use_preaggregated_tables", true)

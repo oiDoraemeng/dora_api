@@ -179,6 +179,9 @@ func (h *GroupRoutingHealthTracker) Reset(ctx context.Context, k GroupHealthKey)
 	if err := h.store.Reset(ctx, k); err != nil {
 		return err
 	}
+	if h.store == h.local {
+		return nil
+	}
 	return h.local.Reset(ctx, k)
 }
 func (h *GroupRoutingHealthTracker) List(ctx context.Context, id int64) ([]GroupHealthKey, error) {
@@ -200,6 +203,7 @@ func (h *GroupRoutingHealthTracker) Bind(ctx context.Context, key string, id int
 type MemoryGroupRoutingStore struct {
 	mu       sync.Mutex
 	records  map[string]GroupHealthRecord
+	updated  map[string]time.Time
 	affinity map[string]struct {
 		id    int64
 		until time.Time
@@ -207,7 +211,7 @@ type MemoryGroupRoutingStore struct {
 }
 
 func NewMemoryGroupRoutingStore() *MemoryGroupRoutingStore {
-	return &MemoryGroupRoutingStore{records: map[string]GroupHealthRecord{}, affinity: map[string]struct {
+	return &MemoryGroupRoutingStore{records: map[string]GroupHealthRecord{}, updated: map[string]time.Time{}, affinity: map[string]struct {
 		id    int64
 		until time.Time
 	}{}}
@@ -216,11 +220,17 @@ func (m *MemoryGroupRoutingStore) Put(k GroupHealthKey, r GroupHealthRecord) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.records[k.ID()] = r
+	m.touch(k.ID())
 }
 func (m *MemoryGroupRoutingStore) Read(_ context.Context, k GroupHealthKey) (GroupHealthRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.records[k.ID()]
+	if last, ok := m.updated[k.ID()]; ok && time.Since(last) > 5*time.Minute {
+		delete(m.records, k.ID())
+		delete(m.updated, k.ID())
+		r = GroupHealthRecord{}
+	}
 	r.Key = k
 	if r.Mean <= 0 {
 		for _, prior := range m.records {
@@ -291,6 +301,7 @@ func (m *MemoryGroupRoutingStore) Update(_ context.Context, u GroupHealthUpdate,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.records[u.Key.ID()] = ApplyGroupHealthUpdate(m.records[u.Key.ID()], u, c)
+	m.touch(u.Key.ID())
 	return nil
 }
 func (m *MemoryGroupRoutingStore) Probe(_ context.Context, k GroupHealthKey, generation int64, ttl time.Duration, force bool) (bool, error) {
@@ -307,6 +318,7 @@ func (m *MemoryGroupRoutingStore) Probe(_ context.Context, k GroupHealthKey, gen
 	r.State = "half-open"
 	r.ProbeUntil = now + ttl.Milliseconds()
 	m.records[k.ID()] = r
+	m.touch(k.ID())
 	return true, nil
 }
 func (m *MemoryGroupRoutingStore) Reset(_ context.Context, k GroupHealthKey) error {
@@ -314,6 +326,7 @@ func (m *MemoryGroupRoutingStore) Reset(_ context.Context, k GroupHealthKey) err
 	defer m.mu.Unlock()
 	old := m.records[k.ID()]
 	m.records[k.ID()] = GroupHealthRecord{Key: k, State: "closed", Generation: old.Generation + 1}
+	m.touch(k.ID())
 	return nil
 }
 func (m *MemoryGroupRoutingStore) List(_ context.Context, id int64) ([]GroupHealthKey, error) {
@@ -340,9 +353,39 @@ func (m *MemoryGroupRoutingStore) GetAffinity(_ context.Context, k string) (int6
 func (m *MemoryGroupRoutingStore) SetAffinity(_ context.Context, k string, id int64, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(m.affinity) >= 4096 {
+		for key, value := range m.affinity {
+			if time.Now().After(value.until) {
+				delete(m.affinity, key)
+			}
+		}
+		if len(m.affinity) >= 4096 {
+			for key := range m.affinity {
+				delete(m.affinity, key)
+				break
+			}
+		}
+	}
 	m.affinity[k] = struct {
 		id    int64
 		until time.Time
 	}{id, time.Now().Add(ttl)}
 	return nil
+}
+
+// The local store is only a bounded, short-lived fallback during Redis outages.
+// Call with mu held. Shared Redis windows retain their configured union.
+func (m *MemoryGroupRoutingStore) touch(key string) {
+	m.updated[key] = time.Now()
+	if len(m.records) <= 4096 {
+		return
+	}
+	oldest := key
+	for candidate, at := range m.updated {
+		if at.Before(m.updated[oldest]) {
+			oldest = candidate
+		}
+	}
+	delete(m.records, oldest)
+	delete(m.updated, oldest)
 }

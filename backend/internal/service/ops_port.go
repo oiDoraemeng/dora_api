@@ -62,6 +62,7 @@ type OpsRepository interface {
 }
 
 type OpsInsertErrorLogInput struct {
+	RoutingTrace    *GroupRoutingTrace
 	RequestID       string
 	ClientRequestID string
 

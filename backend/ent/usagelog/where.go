@@ -295,6 +295,16 @@ func CreatedAt(v time.Time) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldCreatedAt, v))
 }
 
+// RoutingTraceIsNil applies the IsNil predicate on the "routing_trace" field.
+func RoutingTraceIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldRoutingTrace))
+}
+
+// RoutingTraceNotNil applies the NotNil predicate on the "routing_trace" field.
+func RoutingTraceNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldRoutingTrace))
+}
+
 // UserIDEQ applies the EQ predicate on the "user_id" field.
 func UserIDEQ(v int64) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldUserID, v))

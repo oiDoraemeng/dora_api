@@ -96,7 +96,7 @@ func TestAPIKeyGroupRoutingValidation(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, *valid, got)
 	for _, invalid := range []*APIKeyGroupRouting{
-		{Mode: "speed"},
+		{Mode: "unsupported"},
 		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 1, Weight: 1}}},
 		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 1, Weight: 1}, {GroupID: 1, Priority: 1, Weight: 1}}},
 		{Mode: "priority", Members: []APIKeyRoutingMember{{GroupID: 1, Priority: 0, Weight: 1}, {GroupID: 2, Priority: 1, Weight: 1}}},

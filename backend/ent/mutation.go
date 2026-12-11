@@ -45151,6 +45151,8 @@ type UsageLogMutation struct {
 	op                           Op
 	typ                          string
 	id                           *int64
+	routing_trace                *jsontext.Value
+	appendrouting_trace          jsontext.Value
 	request_id                   *string
 	model                        *string
 	requested_model              *string
@@ -45330,6 +45332,71 @@ func (m *UsageLogMutation) IDs(ctx context.Context) ([]int64, error) {
 	default:
 		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
 	}
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (m *UsageLogMutation) SetRoutingTrace(j jsontext.Value) {
+	m.routing_trace = &j
+	m.appendrouting_trace = nil
+}
+
+// RoutingTrace returns the value of the "routing_trace" field in the mutation.
+func (m *UsageLogMutation) RoutingTrace() (r jsontext.Value, exists bool) {
+	v := m.routing_trace
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRoutingTrace returns the old "routing_trace" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldRoutingTrace(ctx context.Context) (v jsontext.Value, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRoutingTrace is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRoutingTrace requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRoutingTrace: %w", err)
+	}
+	return oldValue.RoutingTrace, nil
+}
+
+// AppendRoutingTrace adds j to the "routing_trace" field.
+func (m *UsageLogMutation) AppendRoutingTrace(j jsontext.Value) {
+	m.appendrouting_trace = append(m.appendrouting_trace, j...)
+}
+
+// AppendedRoutingTrace returns the list of values that were appended to the "routing_trace" field in this mutation.
+func (m *UsageLogMutation) AppendedRoutingTrace() (jsontext.Value, bool) {
+	if len(m.appendrouting_trace) == 0 {
+		return nil, false
+	}
+	return m.appendrouting_trace, true
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (m *UsageLogMutation) ClearRoutingTrace() {
+	m.routing_trace = nil
+	m.appendrouting_trace = nil
+	m.clearedFields[usagelog.FieldRoutingTrace] = struct{}{}
+}
+
+// RoutingTraceCleared returns if the "routing_trace" field was cleared in this mutation.
+func (m *UsageLogMutation) RoutingTraceCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldRoutingTrace]
+	return ok
+}
+
+// ResetRoutingTrace resets all changes to the "routing_trace" field.
+func (m *UsageLogMutation) ResetRoutingTrace() {
+	m.routing_trace = nil
+	m.appendrouting_trace = nil
+	delete(m.clearedFields, usagelog.FieldRoutingTrace)
 }
 
 // SetUserID sets the "user_id" field.
@@ -48016,7 +48083,10 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 49)
+	fields := make([]string, 0, 50)
+	if m.routing_trace != nil {
+		fields = append(fields, usagelog.FieldRoutingTrace)
+	}
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -48172,6 +48242,8 @@ func (m *UsageLogMutation) Fields() []string {
 // schema.
 func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case usagelog.FieldRoutingTrace:
+		return m.RoutingTrace()
 	case usagelog.FieldUserID:
 		return m.UserID()
 	case usagelog.FieldAPIKeyID:
@@ -48279,6 +48351,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case usagelog.FieldRoutingTrace:
+		return m.OldRoutingTrace(ctx)
 	case usagelog.FieldUserID:
 		return m.OldUserID(ctx)
 	case usagelog.FieldAPIKeyID:
@@ -48386,6 +48460,13 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 // type.
 func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case usagelog.FieldRoutingTrace:
+		v, ok := value.(jsontext.Value)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRoutingTrace(v)
+		return nil
 	case usagelog.FieldUserID:
 		v, ok := value.(int64)
 		if !ok {
@@ -49038,6 +49119,9 @@ func (m *UsageLogMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *UsageLogMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(usagelog.FieldRoutingTrace) {
+		fields = append(fields, usagelog.FieldRoutingTrace)
+	}
 	if m.FieldCleared(usagelog.FieldRequestedModel) {
 		fields = append(fields, usagelog.FieldRequestedModel)
 	}
@@ -49118,6 +49202,9 @@ func (m *UsageLogMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *UsageLogMutation) ClearField(name string) error {
 	switch name {
+	case usagelog.FieldRoutingTrace:
+		m.ClearRoutingTrace()
+		return nil
 	case usagelog.FieldRequestedModel:
 		m.ClearRequestedModel()
 		return nil
@@ -49192,6 +49279,9 @@ func (m *UsageLogMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *UsageLogMutation) ResetField(name string) error {
 	switch name {
+	case usagelog.FieldRoutingTrace:
+		m.ResetRoutingTrace()
+		return nil
 	case usagelog.FieldUserID:
 		m.ResetUserID()
 		return nil

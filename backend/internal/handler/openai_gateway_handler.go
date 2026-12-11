@@ -4081,7 +4081,11 @@ func getContextInt64(c *gin.Context, key string) (int64, bool) {
 }
 
 func (h *OpenAIGatewayHandler) submitUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
-	if a:=service.GroupRoutingAttemptFromContext(parent);a!=nil{a.BufferUsage(task);return}
+	if a := service.GroupRoutingAttemptFromContext(parent); a != nil {
+		wrapped, release := wrapUsageRecordTaskContext(parent, task)
+		a.BufferUsageWithRelease(wrapped, release)
+		return
+	}
 	if task == nil {
 		return
 	}
@@ -4124,7 +4128,11 @@ func (h *OpenAIGatewayHandler) submitOpenAIUsageRecordTask(parent context.Contex
 }
 
 func (h *OpenAIGatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
-	if a:=service.GroupRoutingAttemptFromContext(parent);a!=nil{a.BufferUsage(task);return}
+	if a := service.GroupRoutingAttemptFromContext(parent); a != nil {
+		wrapped, release := wrapUsageRecordTaskContext(parent, task)
+		a.BufferUsageWithRelease(wrapped, release)
+		return
+	}
 	if task == nil {
 		return
 	}

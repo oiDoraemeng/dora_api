@@ -383,6 +383,7 @@
 
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
+              <button class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 hover:text-primary-600" @click="routingHealthGroup = row"><Icon name="chart" size="sm"/><span class="text-xs">{{ t("keys.smart.health") }}</span></button>
               <button
                 @click="handleEdit(row)"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
@@ -477,6 +478,7 @@
       </template>
     </TablePageLayout>
 
+    <GroupRoutingHealthDialog :group="routingHealthGroup" @close="routingHealthGroup = null" />
     <!-- Create Group Modal -->
     <BaseDialog
       :show="showCreateModal"
@@ -4221,6 +4223,7 @@ import DataTable from "@/components/common/DataTable.vue";
 import Pagination from "@/components/common/Pagination.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import HelpTooltip from "@/components/common/HelpTooltip.vue";
+import GroupRoutingHealthDialog from "@/components/admin/group/GroupRoutingHealthDialog.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
 import EmptyState from "@/components/common/EmptyState.vue";
@@ -4755,6 +4758,7 @@ const sortState = reactive({
 
 let abortController: AbortController | null = null;
 
+const routingHealthGroup = ref<{id: number; name: string} | null>(null);
 const showCreateModal = ref(false);
 const showEditModal = ref(false);
 const showDeleteDialog = ref(false);

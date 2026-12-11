@@ -145,6 +145,8 @@ docs/*
 !docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md
+!docs/KEY_GROUP_SCHEDULING_PLAN.md
+!docs/SMART_GROUP_ROUTING.md
 !docs/PLUGIN_DEVELOPMENT.md
 !docs/OPENAI_SCHEDULING_CAPACITY.md
 !docs/channel-monitor-v2-safe-defaults.md

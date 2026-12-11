@@ -4,11 +4,13 @@ package ent
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 	"github.com/Wei-Shaw/sub2api/ent/account"
 	"github.com/Wei-Shaw/sub2api/ent/apikey"
@@ -29,6 +31,24 @@ type UsageLogUpdate struct {
 // Where appends a list predicates to the UsageLogUpdate builder.
 func (_u *UsageLogUpdate) Where(ps ...predicate.UsageLog) *UsageLogUpdate {
 	_u.mutation.Where(ps...)
+	return _u
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (_u *UsageLogUpdate) SetRoutingTrace(v jsontext.Value) *UsageLogUpdate {
+	_u.mutation.SetRoutingTrace(v)
+	return _u
+}
+
+// AppendRoutingTrace appends value to the "routing_trace" field.
+func (_u *UsageLogUpdate) AppendRoutingTrace(v jsontext.Value) *UsageLogUpdate {
+	_u.mutation.AppendRoutingTrace(v)
+	return _u
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (_u *UsageLogUpdate) ClearRoutingTrace() *UsageLogUpdate {
+	_u.mutation.ClearRoutingTrace()
 	return _u
 }
 
@@ -1177,6 +1197,17 @@ func (_u *UsageLogUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			}
 		}
 	}
+	if value, ok := _u.mutation.RoutingTrace(); ok {
+		_spec.SetField(usagelog.FieldRoutingTrace, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedRoutingTrace(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, usagelog.FieldRoutingTrace, value)
+		})
+	}
+	if _u.mutation.RoutingTraceCleared() {
+		_spec.ClearField(usagelog.FieldRoutingTrace, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.RequestID(); ok {
 		_spec.SetField(usagelog.FieldRequestID, field.TypeString, value)
 	}
@@ -1598,6 +1629,24 @@ type UsageLogUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *UsageLogMutation
+}
+
+// SetRoutingTrace sets the "routing_trace" field.
+func (_u *UsageLogUpdateOne) SetRoutingTrace(v jsontext.Value) *UsageLogUpdateOne {
+	_u.mutation.SetRoutingTrace(v)
+	return _u
+}
+
+// AppendRoutingTrace appends value to the "routing_trace" field.
+func (_u *UsageLogUpdateOne) AppendRoutingTrace(v jsontext.Value) *UsageLogUpdateOne {
+	_u.mutation.AppendRoutingTrace(v)
+	return _u
+}
+
+// ClearRoutingTrace clears the value of the "routing_trace" field.
+func (_u *UsageLogUpdateOne) ClearRoutingTrace() *UsageLogUpdateOne {
+	_u.mutation.ClearRoutingTrace()
+	return _u
 }
 
 // SetUserID sets the "user_id" field.
@@ -2774,6 +2823,17 @@ func (_u *UsageLogUpdateOne) sqlSave(ctx context.Context) (_node *UsageLog, err 
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.RoutingTrace(); ok {
+		_spec.SetField(usagelog.FieldRoutingTrace, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedRoutingTrace(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, usagelog.FieldRoutingTrace, value)
+		})
+	}
+	if _u.mutation.RoutingTraceCleared() {
+		_spec.ClearField(usagelog.FieldRoutingTrace, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.RequestID(); ok {
 		_spec.SetField(usagelog.FieldRequestID, field.TypeString, value)

@@ -5,7 +5,7 @@
 The key editor can bind several groups, including groups from different providers,
 to one credential. Create/update requests accept `group_ids: [1, 2, 3]`; the first
 entry is also stored in `group_id` for legacy clients. Existing keys are backfilled
-by migration 254.
+by migration 255.
 
 HTTP requests automatically select a bound, active and authorized group before
 subscription validation and billing. An enabled model allowlist takes precedence,
