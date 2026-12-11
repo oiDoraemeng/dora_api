@@ -737,7 +737,7 @@ describe('user KeysView column settings', () => {
       expect(vi.mocked(keysAPI.create).mock.calls[0][9]).toEqual([1, 5])
     })
 
-    it('submits balanced routing and a zero-rate guard without losing selections', async () => {
+    it('submits only the streaming wait setting without losing selections', async () => {
       const wrapper = await openCreate()
       await wrapper.get('[data-tour="key-form-name"]').setValue('Balanced key')
       await chooseGroup(wrapper, 1)
@@ -745,15 +745,41 @@ describe('user KeysView column settings', () => {
       await chooseGroup(wrapper, 2)
       await wrapper.get('[data-routing-mode="balanced"]').trigger('click')
       const inputs = wrapper.findAll<HTMLInputElement>('.routing-input input')
+      expect(inputs).toHaveLength(1)
+      expect(wrapper.find('.routing-advanced').exists()).toBe(false)
       await inputs[0].setValue(90)
-      await inputs[1].setValue(0)
       await wrapper.get('#key-settings-tab').trigger('click')
       await wrapper.get('#key-groups-tab').trigger('click')
       expect(inputs[0].element.value).toBe('90')
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       expect(vi.mocked(keysAPI.create).mock.calls[0][10]).toEqual({ mode: 'balanced', members: [], params: { first_token_timeout: 90 } })
-      expect(vi.mocked(keysAPI.create).mock.calls[0][11]).toBe(0)
+      expect(vi.mocked(keysAPI.create).mock.calls[0][11]).toBeUndefined()
+    })
+
+    it('uses system defaults for retired settings when saving smart routing', async () => {
+      const key = { ...createApiKey(), group_id: 1, group_ids: [1], max_rate_multiplier: 0.1,
+        group_routing: { mode: 'balanced' as const, members: [], params: { first_token_timeout: 90, speed_weight: 0.3, total_timeout: 900, rate_floor: 0.2, tie_band: 0.4 } } }
+      listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
+      updateKey.mockResolvedValue(key)
+      const wrapper = await mountView()
+      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      expect(wrapper.findAll('.routing-input input')).toHaveLength(1)
+      await wrapper.get('#key-form').trigger('submit')
+      await flushPromises()
+      expect(updateKey.mock.calls[0][1]).toMatchObject({ max_rate_multiplier: null, group_routing: {
+        mode: 'balanced', members: [], params: { first_token_timeout: 90, speed_weight: 0.3 }
+      } })
+      expect(updateKey.mock.calls[0][1].group_routing.params).not.toHaveProperty('total_timeout')
+      expect(updateKey.mock.calls[0][1].group_routing.params).not.toHaveProperty('rate_floor')
+    })
+
+    it('shows selected group icons, colors, descriptions and effective rates using the shared card', async () => {
+      getUserGroupRates.mockResolvedValue({ 1: 0.2 })
+      const wrapper = await openCreate()
+      await chooseGroup(wrapper, 1)
+      const selected = wrapper.get('.key-selected-details').findComponent({ name: 'GroupBadge' })
+      expect(selected.props()).toMatchObject({ name: 'Shared group 1', platform: 'anthropic', rateMultiplier: 1, userRateMultiplier: 0.2, truncate: false, alwaysShowRate: true })
     })
 
     it('preserves legacy routing when only editing the key name', async () => {

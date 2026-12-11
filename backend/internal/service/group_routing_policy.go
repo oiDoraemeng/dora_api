@@ -20,34 +20,26 @@ type GroupRoutingOptions struct {
 	Keepalive                                                                               bool
 }
 
-func ResolveGroupRoutingOptions(config APIKeyGroupRouting, model string, stream bool) GroupRoutingOptions {
-	p := config.Params
-	seconds := func(v *float64, fallback float64) time.Duration {
-		if v != nil {
-			fallback = *v
-		}
-		return time.Duration(fallback * float64(time.Second))
+func ResolveGroupRoutingOptions(config APIKeyGroupRouting, _ string, stream bool) GroupRoutingOptions {
+	// Retired fields remain decodable for old keys. Only streaming wait and
+	// speed preference are per-key settings; all other values are system policy.
+	firstTokenSeconds, speedWeight := 60., .5
+	if config.Params.FirstTokenTimeout != nil {
+		firstTokenSeconds = *config.Params.FirstTokenTimeout
 	}
-	value := func(v *float64, fallback float64) float64 {
-		if v != nil {
-			return *v
-		}
-		return fallback
+	if config.Params.SpeedWeight != nil {
+		speedWeight = *config.Params.SpeedWeight
 	}
-	o := GroupRoutingOptions{FirstTokenTimeout: seconds(p.FirstTokenTimeout, 60), TotalTimeout: seconds(p.TotalTimeout, 300), Deadline: seconds(p.Deadline, 120), MaxSwitches: 2,
-		SpeedWeight: value(p.SpeedWeight, .5), TTFTFloor: value(p.TTFTFloor, 1), RateFloor: value(p.RateFloor, .01), HysteresisMargin: value(p.HysteresisMargin, .05), TieBand: value(p.TieBand, .05), ExplorationRatio: value(p.ExplorationRatio, .05), Keepalive: p.Keepalive}
-	if v, ok := p.ModelTimeouts[model]; ok {
-		o.FirstTokenTimeout = time.Duration(v * float64(time.Second))
+	o := GroupRoutingOptions{
+		FirstTokenTimeout: time.Duration(firstTokenSeconds * float64(time.Second)),
+		TotalTimeout:      300 * time.Second, Deadline: 120 * time.Second, MaxSwitches: 2,
+		SpeedWeight: speedWeight, TTFTFloor: 1, RateFloor: .01,
+		HysteresisMargin: .05, TieBand: .05, TTFTCap: firstTokenSeconds * .5,
+		ExplorationRatio: .05,
 	}
-	if p.MaxSwitches != nil {
-		o.MaxSwitches = *p.MaxSwitches
-	}
-	o.TTFTCap = value(p.TTFTCap, o.FirstTokenTimeout.Seconds()*.5)
 	if !stream {
 		o.FirstTokenTimeout = 0
-		if p.Deadline == nil {
-			o.Deadline = o.TotalTimeout
-		}
+		o.Deadline = o.TotalTimeout
 	}
 	return o
 }
@@ -209,7 +201,7 @@ func (s *APIKeyService) ResolveRoutingRate(ctx context.Context, key *APIKey, gro
 	if math.IsNaN(rate) || math.IsInf(rate, 0) || rate < 0 {
 		return 0, fmt.Errorf("invalid group rate")
 	}
-	if key.MaxRateMultiplier != nil && rate > *key.MaxRateMultiplier {
+	if !IsSmartAPIKeyRouting(key) && key.MaxRateMultiplier != nil && rate > *key.MaxRateMultiplier {
 		return 0, fmt.Errorf("max_rate_multiplier exceeded")
 	}
 	return rate, nil

@@ -166,7 +166,9 @@ export default {
       "preset0": "偏成本",
       "preset1": "均衡",
       "preset2": "偏速度",
-      "firstToken": "首字等待上限",
+      "firstToken": "流式首字等待上限",
+      "seconds": "秒",
+      "timeoutHint": "仅对流式请求生效，超时后尝试其他已选分组。非流式请求使用系统默认超时，无需设置。",
       "maxRate": "最高可接受倍率",
       "unlimited": "不限",
       "guardHint": "留空不限，0 仅允许免费分组。首字上限仅作用于流式请求；最后一次尝试受剩余总预算限制。",
@@ -184,7 +186,7 @@ export default {
       "keepalive": "等待期间发送 SSE 心跳",
       "modelTimeouts": "按模型设置首字上限（模型=秒，每行一项）",
       "overrideError": "请填写有效的模型=秒，秒数范围为 0.01–3600。",
-      "sessionHint": "同一会话优先留在原分组，减少缓存失效。图片、音视频、续链和后台任务保持原有流程。"
+      "sessionHint": "同一会话优先使用原分组，不可用时自动切换。"
 },
     editor: {
       subtitle: '一个密钥，连接你的 AI 服务',
@@ -196,7 +198,7 @@ export default {
       availableGroups: '可用分组',
       availableHint: '选择你需要的服务，可跨分类添加。',
       selectedGroups: '已选分组',
-      selectedHint: '请求只会从这些分组中选择。',
+      selectedHint: '选择即接受该分组倍率，请求只在已选分组间调度。',
       emptyTitle: '从左侧添加分组',
       emptyHint: '组合不同服务商，使用同一个密钥调用。',
       catalogNote: '倍率以实际计费为准，分组说明由管理员提供。',

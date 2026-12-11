@@ -226,11 +226,11 @@ func TestGroupRoutingOpenFirstGroupSkippedAndAllOpenProbed(t *testing.T) {
 	}
 }
 
-func TestGroupRoutingRespectsRateGuardAndSessionAffinity(t *testing.T) {
+func TestGroupRoutingAcceptsSelectedRatesAndSessionAffinity(t *testing.T) {
 	for _, tc := range []struct {
 		guard bool
 		want  int64
-	}{{true, 0}, {false, 2}} {
+	}{{true, 1}, {false, 2}} {
 		var attempted []int64
 		w, _ := runRoutingTest(t, false, func(c *gin.Context) {
 			a := service.GroupRoutingAttemptFromContext(c.Request.Context())
@@ -246,8 +246,8 @@ func TestGroupRoutingRespectsRateGuardAndSessionAffinity(t *testing.T) {
 			}
 		})
 		if tc.guard {
-			require.Equal(t, 503, w.Code)
-			require.Empty(t, attempted)
+			require.Equal(t, 200, w.Code)
+			require.Equal(t, []int64{tc.want}, attempted)
 		} else {
 			require.Equal(t, []int64{tc.want}, attempted)
 		}

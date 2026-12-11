@@ -599,15 +599,36 @@
             <div class="key-section-heading"><div><h4>{{ t('keys.editor.selectedGroups') }}</h4><p>{{ t('keys.editor.selectedHint') }}</p></div><span class="key-count-badge is-accent">{{ formData.group_ids.length }}</span></div>
             <div v-if="!formData.group_ids.length" class="key-selection-empty"><span class="key-selection-empty-icon"><Icon name="grid" size="xl" /></span><strong>{{ t('keys.editor.emptyTitle') }}</strong><p>{{ t('keys.editor.emptyHint') }}</p></div>
             <div v-else class="key-selected-list">
-              <div v-for="(id, index) in formData.group_ids" :key="id" class="key-selected-card">
-                <div class="key-selected-row"><span class="key-selected-number">{{ index + 1 }}</span><span class="key-selected-name" :title="groupOptions.find((group) => group.value === id)?.label">{{ groupOptions.find((group) => group.value === id)?.label || id }}</span><div class="key-selected-actions"><button type="button" :disabled="index === 0" :aria-label="t('keys.moveGroupUp')" @click="moveGroup(index, -1)"><Icon name="arrowUp" size="sm" /></button><button type="button" :disabled="index === formData.group_ids.length - 1" :aria-label="t('keys.moveGroupDown')" @click="moveGroup(index, 1)"><Icon name="arrowDown" size="sm" /></button><button type="button" :aria-label="t('keys.removeGroup')" @click="formData.group_ids = formData.group_ids.filter((value) => value !== id); syncPrimaryGroup()"><Icon name="x" size="sm" /></button></div></div>
-                <div v-if="routingMode === 'priority' && formData.group_ids.length > 1" class="key-member-settings">
-                  <label>{{ t('keys.routingPriorityLabel') }}<input v-model.number="routingSettings[id].priority" class="input" type="number" min="1" max="1000" required /></label>
-                  <label>{{ t('keys.routingWeight') }}<input v-model.number="routingSettings[id].weight" class="input" type="number" min="1" max="1000" required /></label>
+              <div v-for="(option, index) in selectedGroupOptions" :key="option.value" class="key-selected-card">
+                <div class="key-selected-row">
+                  <span class="key-selected-number">{{ index + 1 }}</span>
+                  <div class="key-selected-details">
+                    <GroupBadge
+                      :name="option.label"
+                      :platform="option.platform"
+                      :subscription-type="option.subscriptionType"
+                      :rate-multiplier="option.rate"
+                      :user-rate-multiplier="option.userRate"
+                      :peak-rate-enabled="option.peakRateEnabled"
+                      :peak-start="option.peakStart"
+                      :peak-end="option.peakEnd"
+                      :peak-rate-multiplier="option.peakRateMultiplier"
+                      :truncate="false"
+                      :always-show-rate="true"
+                    />
+                  </div>
+                </div>
+                <div class="key-selected-secondary">
+                  <p class="key-selected-description" :title="option.description || undefined">{{ option.description || t(`keys.providers.${getKeyGroupProvider(option.platform)}`) }}</p>
+                  <div class="key-selected-actions">
+                    <button type="button" :disabled="index === 0" :aria-label="t('keys.moveGroupUp')" @click="moveGroup(index, -1)"><Icon name="arrowUp" size="sm" /></button>
+                    <button type="button" :disabled="index === formData.group_ids.length - 1" :aria-label="t('keys.moveGroupDown')" @click="moveGroup(index, 1)"><Icon name="arrowDown" size="sm" /></button>
+                    <button type="button" :aria-label="t('keys.removeGroup')" @click="formData.group_ids = formData.group_ids.filter((value) => value !== option.value); syncPrimaryGroup()"><Icon name="x" size="sm" /></button>
+                  </div>
                 </div>
               </div>
             </div>
-            <SmartGroupRoutingEditor v-model="routingConfig" v-model:max-rate="maxRateMultiplier" />
+            <SmartGroupRoutingEditor v-model="routingConfig" />
           </section>
         </fieldset>
         <div id="key-settings-panel" v-show="editorTab === 'settings'" class="key-editor-settings" data-editor-panel="settings" role="tabpanel" aria-labelledby="key-settings-tab">
@@ -1556,6 +1577,10 @@ const groupOptions = computed(() =>
   }))
 )
 
+const selectedGroupOptions = computed(() => formData.value.group_ids
+  .map((id) => groupOptions.value.find((group) => group.value === id))
+  .filter((group): group is (typeof groupOptions.value)[number] => group !== undefined))
+
 const createProvider = ref<KeyGroupProvider>('anthropic')
 const createProviderOptions = computed(() => KEY_GROUP_PROVIDERS.map((value) => ({
   value,
@@ -1579,7 +1604,6 @@ const revealInvalidField = (event: Event) => {
 }
 const routingConfig = ref<APIKeyGroupRouting>({ mode: 'legacy', members: [] })
 const routingMode = computed(() => routingConfig.value.mode)
-const maxRateMultiplier = ref<number | null>(null)
 const routingSettings = ref<Record<number, { priority: number; weight: number }>>({})
 const formGroupOptions = computed(() => {
   const query = formGroupSearch.value.trim().toLowerCase()
@@ -1774,7 +1798,6 @@ const editKey = (key: ApiKey) => {
   editorTab.value = 'groups'
   selectedKey.value = key
   routingConfig.value = JSON.parse(JSON.stringify(key.group_routing ?? { mode: 'legacy', members: [] }))
-  maxRateMultiplier.value = key.max_rate_multiplier ?? null
   routingSettings.value = Object.fromEntries((key.group_routing?.members ?? []).map((member) => [member.group_id, { priority: member.priority, weight: member.weight }]))
   const hasIPRestriction = (key.ip_whitelist?.length > 0) || (key.ip_blacklist?.length > 0)
   const hasExpiration = !!key.expires_at
@@ -1952,7 +1975,12 @@ const handleSubmit = async () => {
   } : undefined
   const groupRouting: APIKeyGroupRouting = routingMode.value === 'priority'
     ? { ...routingConfig.value, members: formData.value.group_ids.map((id) => ({ group_id: id, ...routingSettings.value[id] })) }
-    : { ...routingConfig.value }
+    : ['cost', 'speed', 'balanced', 'sequential'].includes(routingMode.value)
+      ? { mode: routingConfig.value.mode, members: [], params: {
+          ...(routingConfig.value.params?.first_token_timeout !== undefined ? { first_token_timeout: routingConfig.value.params.first_token_timeout } : {}),
+          ...(routingConfig.value.params?.speed_weight !== undefined ? { speed_weight: routingConfig.value.params.speed_weight } : {})
+        } }
+      : { ...routingConfig.value }
   if (inputUsagePolicy && (!Number.isInteger(inputUsagePolicy.input_usage_allowance_percent) || inputUsagePolicy.input_usage_allowance_percent < 0 || inputUsagePolicy.input_usage_allowance_percent > 10000)) {
     appStore.showError(t('keys.inputUsageCorrection.invalid'))
     return
@@ -1966,7 +1994,7 @@ const handleSubmit = async () => {
         group_id: formData.value.group_id,
         group_ids: formData.value.group_ids,
         group_routing: groupRouting,
-        max_rate_multiplier: maxRateMultiplier.value,
+        ...(['cost', 'speed', 'balanced', 'sequential'].includes(groupRouting.mode) ? { max_rate_multiplier: null } : {}),
         ip_whitelist: ipWhitelist,
         ip_blacklist: ipBlacklist,
         quota: quota,
@@ -1993,8 +2021,7 @@ const handleSubmit = async () => {
         rateLimitData,
         inputUsagePolicy,
         formData.value.group_ids,
-        groupRouting,
-        maxRateMultiplier.value
+        groupRouting
 
       )
       appStore.showSuccess(t('keys.keyCreatedSuccess'))
@@ -2040,7 +2067,6 @@ const closeModals = () => {
   formGroupSearch.value = ''
   editorTab.value = 'groups'
   routingConfig.value = { mode: 'legacy', members: [] }
-  maxRateMultiplier.value = null
   routingSettings.value = {}
   selectedKey.value = null
   formData.value = {

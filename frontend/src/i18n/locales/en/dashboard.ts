@@ -166,7 +166,9 @@ export default {
       "preset0": "Lower cost",
       "preset1": "Balanced",
       "preset2": "More speed",
-      "firstToken": "First-content timeout",
+      "firstToken": "Streaming first-content timeout",
+      "seconds": "sec",
+      "timeoutHint": "Applies to streaming requests; another selected group is tried after timeout. Non-streaming requests use the system timeout.",
       "maxRate": "Maximum rate",
       "unlimited": "Unlimited",
       "guardHint": "Blank allows any rate; 0 allows free groups only. First-content timeout applies to streaming. The last attempt uses the remaining total budget.",
@@ -184,7 +186,7 @@ export default {
       "keepalive": "Send SSE heartbeats while waiting",
       "modelTimeouts": "Model timeout overrides (model=seconds, one per line)",
       "overrideError": "Enter model=seconds with a value between 0.01 and 3600.",
-      "sessionHint": "Sessions stay with a healthy group to preserve caching. Images, media, continuation chains and background tasks keep their original flow."
+      "sessionHint": "Sessions stay with their current group and switch when it becomes unavailable."
 },
     editor: {
       subtitle: 'One key for your AI services',
@@ -196,7 +198,7 @@ export default {
       availableGroups: 'Available groups',
       availableHint: 'Choose services from any category.',
       selectedGroups: 'Selected groups',
-      selectedHint: 'Only these groups will handle requests.',
+      selectedHint: 'Selecting a group accepts its rate. Routing only uses your selections.',
       emptyTitle: 'Add your first group',
       emptyHint: 'Combine providers and access them with one key.',
       catalogNote: 'Actual billing rates apply. Descriptions are provided by the administrator.',

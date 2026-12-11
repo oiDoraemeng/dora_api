@@ -6,8 +6,45 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGroupRoutingOnlyUserWaitAndPreferenceOverrideSystemPolicy(t *testing.T) {
+	wait, weight, custom := 90., .3, 900.
+	switches := 10
+	routing := APIKeyGroupRouting{Mode: "balanced", Params: domain.GroupRoutingParams{
+		FirstTokenTimeout: &wait, SpeedWeight: &weight, TotalTimeout: &custom, Deadline: &custom,
+		RateFloor: &custom, TieBand: &custom, ExplorationRatio: &custom, MaxSwitches: &switches,
+		Keepalive: true, ModelTimeouts: map[string]float64{"m": 1000},
+	}}
+	stream := ResolveGroupRoutingOptions(routing, "m", true)
+	require.Equal(t, 90*time.Second, stream.FirstTokenTimeout)
+	require.Equal(t, 300*time.Second, stream.TotalTimeout)
+	require.Equal(t, 120*time.Second, stream.Deadline)
+	require.Equal(t, .3, stream.SpeedWeight)
+	require.Equal(t, .01, stream.RateFloor)
+	require.Equal(t, .05, stream.TieBand)
+	require.Equal(t, .05, stream.ExplorationRatio)
+	require.Equal(t, 2, stream.MaxSwitches)
+	require.False(t, stream.Keepalive)
+	nonStream := ResolveGroupRoutingOptions(routing, "m", false)
+	require.Zero(t, nonStream.FirstTokenTimeout)
+	require.Equal(t, 300*time.Second, nonStream.TotalTimeout)
+	require.Equal(t, 300*time.Second, nonStream.Deadline)
+	stored, err := normalizeAPIKeyGroupRouting(&routing, []int64{1, 2})
+	require.NoError(t, err)
+	require.Equal(t, domain.GroupRoutingParams{FirstTokenTimeout: &wait, SpeedWeight: &weight}, stored.Params)
+}
+
+func TestGroupRoutingSelectedRatesAreAcceptedBySmartKeys(t *testing.T) {
+	cap := .1
+	svc := &APIKeyService{}
+	key := &APIKey{GroupRouting: APIKeyGroupRouting{Mode: "balanced"}, MaxRateMultiplier: &cap}
+	rate, err := svc.ResolveRoutingRate(context.Background(), key, &Group{ID: 1, RateMultiplier: .8}, time.Now())
+	require.NoError(t, err)
+	require.Equal(t, .8, rate, "obsolete hidden caps must not exclude explicitly selected groups")
+}
 
 func TestGroupRoutingContentEvents(t *testing.T) {
 	for _, payload := range []string{`{"type":"message_start"}`, `{"type":"ping"}`, `{"type":"content_block_delta","delta":{"type":"text_delta","text":""}}`, `{"choices":[{"delta":{"role":"assistant"}}]}`} {
