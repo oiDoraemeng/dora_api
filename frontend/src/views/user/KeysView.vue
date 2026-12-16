@@ -599,8 +599,9 @@
                 </span>
               </label>
               <button type="button" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-primary-400 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:text-primary-400 disabled:cursor-not-allowed disabled:opacity-40"
-                :disabled="!showEditModal || !!probeKeyIssue(selectedKey, option.value)"
-                :title="!showEditModal ? t('groupProbe.createFirst') : probeKeyIssue(selectedKey, option.value) ? t('groupProbe.saveGroupFirst') : t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
+                v-if="showEditModal"
+                :disabled="!!probeKeyIssue(selectedKey, option.value)"
+                :title="probeKeyIssue(selectedKey, option.value) ? t('groupProbe.saveGroupFirst') : t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
                 @click.stop="showEditModal && selectedKey && openProbe(selectedKey, option.value)">
                 <Icon name="beaker" size="sm" />
               </button>

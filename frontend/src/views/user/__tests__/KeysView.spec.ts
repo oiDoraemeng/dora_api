@@ -275,14 +275,13 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
 }
 
 describe('user KeysView column settings', () => {
-  it('requires creation before opening a probe and preserves the unsaved form', async () => {
+  it('hides the probe entry while creating a key and preserves the unsaved form', async () => {
     getAvailableGroups.mockResolvedValue([{ id: 12, name: 'Probe group', platform: 'openai', subscription_type: 'standard' }])
     const wrapper = await mountView()
     await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
     await wrapper.get('[data-tour="key-form-name"]').setValue('Unsaved key')
     const checkbox = wrapper.get<HTMLInputElement>('[data-tour="key-form-group"] input[type="checkbox"]')
-    expect(wrapper.get('[data-probe-group="12"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('[data-probe-group="12"]').trigger('click')
+    expect(wrapper.find('[data-probe-group="12"]').exists()).toBe(false)
     expect(checkbox.element.checked).toBe(false)
     expect(keysAPI.create).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="probe-modal"]').exists()).toBe(false)
@@ -322,7 +321,7 @@ describe('user KeysView column settings', () => {
     await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
     await wrapper.get('[data-tour="key-form-name"]').setValue('New key')
     await wrapper.get('[data-tour="key-form-group"] input[value="12"]').setValue(true)
-    expect(wrapper.get('[data-probe-group="12"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-probe-group="12"]').exists()).toBe(false)
     await wrapper.get('#key-form').trigger('submit')
     await flushPromises()
     expect(keysAPI.create).toHaveBeenCalledTimes(1)
