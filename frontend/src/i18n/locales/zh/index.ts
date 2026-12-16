@@ -1,3 +1,4 @@
+import groupProbe from './groupProbe'
 import adminAccessKeys from './adminAccessKeys'
 import mcp from './mcp'
 import landing from './landing'
@@ -10,6 +11,7 @@ import misc from './misc'
 import imageGeneration from './imageGeneration'
 
 export default {
+  groupProbe,
   adminAccessKeys,
   mcp,
   ...landing,

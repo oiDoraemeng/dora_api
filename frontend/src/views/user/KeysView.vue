@@ -560,37 +560,45 @@
         </fieldset>
           <div class="key-group-search"><Icon name="search" size="sm" /><input v-model="formGroupSearch" type="search" class="input" :placeholder="t('keys.searchGroups')" :aria-label="t('keys.searchGroups')" /></div>
           <div class="key-group-options">
-            <label
+            <div
               v-for="option in formGroupOptions"
               :key="option.value"
               class="key-group-option"
               :class="{ 'is-selected': formData.group_ids.includes(option.value) }"
             >
-              <input
-                v-model="formData.group_ids"
-                type="checkbox"
-                :value="option.value"
-                class="peer sr-only"
-                @change="syncPrimaryGroup"
-              />
-              <span class="key-group-option-details">
-                <GroupOptionItem
-                  :name="option.label"
-                  :platform="option.platform"
-                  :subscription-type="option.subscriptionType"
-                  :rate-multiplier="option.rate"
-                  :user-rate-multiplier="option.userRate"
-                  :peak-rate-enabled="option.peakRateEnabled"
-                  :peak-start="option.peakStart"
-                  :peak-end="option.peakEnd"
-                  :peak-rate-multiplier="option.peakRateMultiplier"
-                  :description="option.description"
-                  :selected="formData.group_ids.includes(option.value)"
-                  :show-checkmark="false"
+              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                <input
+                  v-model="formData.group_ids"
+                  type="checkbox"
+                  :value="option.value"
+                  :id="`key-select-group-${option.value}`"
+                  class="peer sr-only"
+                  @change="syncPrimaryGroup"
                 />
-              </span>
-              <span class="key-group-add" aria-hidden="true"><Icon :name="formData.group_ids.includes(option.value) ? 'check' : 'plus'" size="sm" /></span>
-            </label>
+                <span class="key-group-option-details">
+                  <GroupOptionItem
+                    :name="option.label"
+                    :platform="option.platform"
+                    :subscription-type="option.subscriptionType"
+                    :rate-multiplier="option.rate"
+                    :user-rate-multiplier="option.userRate"
+                    :peak-rate-enabled="option.peakRateEnabled"
+                    :peak-start="option.peakStart"
+                    :peak-end="option.peakEnd"
+                    :peak-rate-multiplier="option.peakRateMultiplier"
+                    :description="option.description"
+                    :selected="formData.group_ids.includes(option.value)"
+                    :show-checkmark="false"
+                  />
+                </span>
+              </label>
+              <button type="button" class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-primary-400 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:text-primary-400"
+                :title="t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
+                @click.stop="probeGroup = { id: option.value, name: option.label, platform: option.platform }">
+                <Icon name="beaker" size="sm" />
+              </button>
+              <label :for="`key-select-group-${option.value}`" class="key-group-add cursor-pointer" aria-hidden="true"><Icon :name="formData.group_ids.includes(option.value) ? 'check' : 'plus'" size="sm" /></label>
+            </div>
             <p v-if="formGroupOptions.length === 0" class="key-catalog-empty">
               {{ t('common.noGroupsAvailable') }}
             </p>
@@ -756,6 +764,8 @@
       @cancel="showResetRateLimitDialog = false"
     />
 
+    <GroupProbeModal v-if="probeGroup" :show="true" :group="probeGroup" @close="probeGroup = null" />
+
     <!-- Use Key Modal -->
     <UseKeyModal
       :show="showUseKeyModal"
@@ -890,6 +900,7 @@ const { t } = useI18n()
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import GroupProbeModal from '@/components/keys/GroupProbeModal.vue'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import DataTable from '@/components/common/DataTable.vue'
 	import Pagination from '@/components/common/Pagination.vue'
@@ -1067,6 +1078,7 @@ const filterSearch = ref('')
 const filterStatus = ref('')
 const filterGroupId = ref<string | number>('')
 
+const probeGroup = ref<{ id: number; name: string; platform: string } | null>(null)
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteDialog = ref(false)
@@ -1701,6 +1713,7 @@ const handleDelete = async () => {
 }
 
 const closeModals = () => {
+  probeGroup.value = null
   showCreateModal.value = false
   showEditModal.value = false
   formGroupSearch.value = ''
