@@ -406,6 +406,12 @@
 
           <template #cell-actions="{ row }">
             <div class="flex items-center gap-1">
+              <button type="button" :data-probe-key="row.id" :disabled="!probeGroupsForKey(row).some((group) => !probeKeyIssue(row, group.id))"
+                @click="openProbe(row)" :title="t('groupProbe.open')"
+                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-primary-50 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-primary-900/20 dark:hover:text-primary-400">
+                <Icon name="beaker" size="sm" />
+                <span class="text-xs">{{ t('groupProbe.action') }}</span>
+              </button>
               <!-- Use Key Button -->
               <button
                 @click="openUseKeyModal(row)"
@@ -587,9 +593,10 @@
                   />
                 </span>
               </label>
-              <button type="button" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-primary-400 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:text-primary-400"
-                :title="t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
-                @click.stop="probeGroup = { id: option.value, name: option.label, platform: option.platform }">
+              <button type="button" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-primary-400 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:text-primary-400 disabled:cursor-not-allowed disabled:opacity-40"
+                :disabled="!showEditModal || !!probeKeyIssue(selectedKey, option.value)"
+                :title="!showEditModal ? t('groupProbe.createFirst') : probeKeyIssue(selectedKey, option.value) ? t('groupProbe.saveGroupFirst') : t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
+                @click.stop="showEditModal && selectedKey && openProbe(selectedKey, option.value)">
                 <Icon name="beaker" size="sm" />
               </button>
             </div>
@@ -1092,7 +1099,7 @@
       @cancel="showResetRateLimitDialog = false"
     />
 
-    <GroupProbeModal v-if="probeGroup" :show="true" :group="probeGroup" @close="probeGroup = null" />
+    <GroupProbeModal v-if="probeGroup && probeKey" :show="true" :group="probeGroup" :api-key="probeKey" :groups="probeGroupsForKey(probeKey)" @close="probeGroup = null; probeKey = null" @tested="handleProbeTested" />
 
     <!-- Use Key Modal -->
     <UseKeyModal
@@ -1229,6 +1236,7 @@ import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import GroupProbeModal from '@/components/keys/GroupProbeModal.vue'
+import { probeKeyIssue, type ProbeGroup } from '@/api/groupProbe'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import DataTable from '@/components/common/DataTable.vue'
 	import Pagination from '@/components/common/Pagination.vue'
@@ -1403,7 +1411,22 @@ const filterSearch = ref('')
 const filterStatus = ref('')
 const filterGroupId = ref<string | number>('')
 
-const probeGroup = ref<{ id: number; name: string; platform: string } | null>(null)
+const probeGroup = ref<ProbeGroup | null>(null)
+const probeKey = ref<ApiKey | null>(null)
+const probeGroupsForKey = (key: ApiKey): ProbeGroup[] => {
+  const ids = [...new Set([...(key.group_ids || []), ...(key.group_id ? [key.group_id] : [])])]
+  return ids.flatMap((id) => {
+    const group = groups.value.find((item) => item.id === id) || (key.group?.id === id ? key.group : null)
+    return group ? [{ id: group.id, name: group.name, platform: group.platform }] : []
+  })
+}
+const openProbe = (key: ApiKey, groupId?: number) => {
+  const group = probeGroupsForKey(key).find((item) => (groupId === undefined || item.id === groupId) && !probeKeyIssue(key, item.id))
+  if (!group) return
+  probeKey.value = key
+  probeGroup.value = group
+}
+const handleProbeTested = () => { void loadApiKeys() }
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteDialog = ref(false)
@@ -1975,6 +1998,7 @@ const handleDelete = async () => {
 
 const closeModals = () => {
   probeGroup.value = null
+  probeKey.value = null
   showCreateModal.value = false
   showEditModal.value = false
   selectedKey.value = null

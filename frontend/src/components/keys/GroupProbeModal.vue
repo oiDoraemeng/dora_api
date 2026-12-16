@@ -1,6 +1,16 @@
 <template>
-  <BaseDialog :show="show" :title="`${group.name} · ${t('groupProbe.title')}`" width="wide" :z-index="60" @close="close">
+  <BaseDialog :show="show" :title="`${apiKey?.name || group.name} · ${t('groupProbe.title')}`" width="wide" :z-index="60" @close="close">
     <div class="space-y-5">
+      <p v-if="keyIssue" role="alert" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">{{ keyIssueText }}</p>
+      <div v-if="boundGroups.length > 1">
+        <label :for="`${inputId}-group`" class="input-label">{{ t('groupProbe.group') }}</label>
+        <div class="relative">
+          <select :id="`${inputId}-group`" v-model="activeGroupId" class="input w-full appearance-none pr-10" :disabled="running" data-test="probe-bound-group">
+            <option v-for="option in boundGroups" :key="option.id" :value="option.id">{{ option.name }}</option>
+          </select>
+          <Icon name="chevronDown" size="sm" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+        </div>
+      </div>
       <div class="flex flex-wrap items-center gap-2 rounded-xl bg-gray-100 p-1 dark:bg-dark-800" role="group" :aria-label="t('groupProbe.testType')">
         <button v-for="mode in modes" :key="mode.id" type="button" :data-test="`probe-mode-${mode.id}`"
           :aria-pressed="selectedMode === mode.id" :disabled="running"
@@ -13,14 +23,18 @@
       <div>
         <label :for="`${inputId}-model`" class="input-label">{{ t('groupProbe.model') }}</label>
         <div class="flex items-center gap-2">
-          <select :id="`${inputId}-model`" v-model="model" class="input min-w-0 flex-1 font-mono"
-            :disabled="running || loadingModels || !models.length" data-test="probe-model">
-            <option v-if="!models.length" value="" disabled>{{ loadingModels ? t('common.loading') : t('groupProbe.modelPlaceholder') }}</option>
-            <option v-for="id in models" :key="id" :value="id">{{ id }}</option>
-          </select>
-          <button v-if="!loadingModels && (modelsFailed || !models.length)" type="button" class="btn btn-secondary shrink-0" data-test="probe-retry-models" @click="loadModels">{{ t('groupProbe.retryModels') }}</button>
+          <div class="relative min-w-0 flex-1">
+            <select :id="`${inputId}-model`" v-model="model" class="input w-full appearance-none pr-10 font-mono"
+              :disabled="!!keyIssue || running || loadingModels || !models.length" data-test="probe-model">
+              <option v-if="!models.length" value="" disabled>{{ loadingModels ? t('common.loading') : t('groupProbe.modelPlaceholder') }}</option>
+              <option v-for="id in models" :key="id" :value="id">{{ id }}</option>
+            </select>
+            <Icon name="chevronDown" size="sm" class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true" />
+          </div>
+          <button v-if="!keyIssue && !loadingModels && (modelsFailed || !models.length)" type="button" class="btn btn-secondary shrink-0" data-test="probe-retry-models" @click="loadModels">{{ t('groupProbe.retryModels') }}</button>
         </div>
         <p class="input-hint" role="status">{{ loadingModels ? t('groupProbe.loadingModels') : modelsFailed ? t('groupProbe.modelsFailed') : !models.length ? t('groupProbe.noModels') : t('groupProbe.modelHint', { count: models.length }) }}</p>
+        <p v-if="modelError" role="alert" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ modelError }}</p>
       </div>
       <div v-if="selectedMode === 'custom'">
         <label :for="`${inputId}-prompt`" class="input-label">{{ t('groupProbe.prompt') }}</label>
@@ -38,7 +52,6 @@
       <div v-if="running" role="status" class="flex items-center gap-2 text-sm text-primary-600 dark:text-primary-400">
         <Icon name="refresh" size="sm" class="animate-spin" />{{ t('groupProbe.running') }}
       </div>
-      <p v-if="cleanupWarning" role="alert" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">{{ cleanupWarning }}</p>
       <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
         <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">{{ t('groupProbe.history', { count: history.length }) }}</p>
         <p v-if="!history.length && !running" class="py-8 text-center text-sm text-gray-400">{{ t('groupProbe.empty') }}</p>
@@ -70,10 +83,10 @@ import { computed, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { getProbeModels, GroupProbeError, probeSvgImage, runGroupProbe, type ProbeGroup } from '@/api/groupProbe'
+import { getProbeModels, GroupProbeError, probeKeyIssue, probeSvgImage, runGroupProbe, type ProbeGroup, type ProbeKey } from '@/api/groupProbe'
 
-const props = defineProps<{ show: boolean; group: ProbeGroup }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ show: boolean; group: ProbeGroup; apiKey: ProbeKey | null; groups?: ProbeGroup[] }>()
+const emit = defineEmits<{ close: []; tested: [] }>()
 const { t } = useI18n()
 const inputId = useId()
 type Mode = 'candy' | 'pelican' | 'custom'
@@ -84,9 +97,15 @@ const model = ref('')
 const models = ref<string[]>([])
 const loadingModels = ref(false)
 const modelsFailed = ref(false)
+const modelError = ref('')
 const customPrompt = ref('')
 const running = ref(false)
-const cleanupWarning = ref('')
+const activeGroupId = ref(props.group.id)
+const boundGroups = computed(() => (props.groups || [props.group]).filter((group) =>
+  [...(props.apiKey?.group_ids || []), props.apiKey?.group_id].includes(group.id)))
+const activeGroup = computed(() => boundGroups.value.find((group) => group.id === activeGroupId.value) || props.group)
+const keyIssue = computed(() => probeKeyIssue(props.apiKey, activeGroup.value.id))
+const keyIssueText = computed(() => keyIssue.value === 'createFirst' ? t('groupProbe.createFirst') : keyIssue.value === 'inactiveKey' ? t('groupProbe.inactiveKey') : t('groupProbe.saveGroupFirst'))
 const history = ref<Result[]>([])
 let resultId = 0
 let request: AbortController | undefined
@@ -97,12 +116,15 @@ const modes = computed(() => [
   { id: 'custom' as const, icon: '✎', label: t('groupProbe.custom') },
 ])
 const prompt = computed(() => selectedMode.value === 'custom' ? customPrompt.value : selectedMode.value === 'candy' ? t('groupProbe.candyPrompt') : t('groupProbe.pelicanPrompt'))
-const canRun = computed(() => !loadingModels.value && !modelsFailed.value && models.value.includes(model.value) && !!prompt.value.trim())
+const canRun = computed(() => !keyIssue.value && !loadingModels.value && !modelsFailed.value && models.value.includes(model.value) && !!prompt.value.trim())
 const modeLabel = (mode: Mode) => modes.value.find((item) => item.id === mode)?.label
 const statusLabel = (status: Status) => status === 'success' ? t('groupProbe.success') : status === 'cancelled' ? t('groupProbe.cancelled') : t('groupProbe.failed')
 const errorText = (error: unknown): string => {
   if (error instanceof GroupProbeError) {
-    if (error.reason === 'cleanupFailed') return t('groupProbe.cleanupFailed', { id: error.message })
+    if (error.reason === 'createFirst') return t('groupProbe.createFirst')
+    if (error.reason === 'inactiveKey') return t('groupProbe.inactiveKey')
+    if (error.reason === 'saveGroupFirst') return t('groupProbe.saveGroupFirst')
+    if (error.reason === 'modelsFailed') return error.message || t('groupProbe.modelsFailed')
     if (error.reason === 'timeout') return t('groupProbe.timeout')
     return t('groupProbe.emptyResponse')
   }
@@ -116,27 +138,29 @@ async function loadModels() {
   modelRequest?.abort()
   models.value = []
   modelsFailed.value = false
+  loadingModels.value = false
+  modelError.value = ''
   model.value = ''
-  cleanupWarning.value = ''
+  if (keyIssue.value) return
   const controller = new AbortController()
   modelRequest = controller
   loadingModels.value = true
   try {
-    const available = await getProbeModels(props.group, controller.signal)
+    const available = await getProbeModels(activeGroup.value, props.apiKey, controller.signal)
     if (controller.signal.aborted) return
     models.value = available
     model.value = available[0] || ''
   } catch (error) {
     if (!controller.signal.aborted) {
       modelsFailed.value = true
-      if (error instanceof GroupProbeError && error.reason === 'cleanupFailed') cleanupWarning.value = errorText(error)
+      modelError.value = error instanceof GroupProbeError && error.reason === 'timeout' ? t('groupProbe.modelTimeout') : errorText(error)
     }
   } finally {
     if (modelRequest === controller) loadingModels.value = false
   }
 }
 
-watch(() => [props.show, props.group.id] as const, ([show]) => {
+watch(() => [props.show, activeGroup.value.id, props.apiKey?.id, props.apiKey?.key, props.apiKey?.status] as const, ([show]) => {
   modelRequest?.abort()
   stop()
   history.value = []
@@ -147,25 +171,25 @@ async function run() {
   if (running.value || !canRun.value) return
   const controller = new AbortController()
   request = controller
-  const groupId = props.group.id
+  const groupId = activeGroup.value.id
+  const keyId = props.apiKey?.id
   const result: Result = { id: ++resultId, mode: selectedMode.value, model: model.value.trim(), status: 'success', text: '', elapsed: 0, time: new Date().toLocaleTimeString() }
   const started = performance.now()
   running.value = true
-  cleanupWarning.value = ''
   try {
-    const reply = await runGroupProbe(props.group, result.model, prompt.value.trim(), controller.signal)
+    const reply = await runGroupProbe(activeGroup.value, props.apiKey, result.model, prompt.value.trim(), controller.signal)
     controller.signal.throwIfAborted()
     result.text = reply.text
     result.tokens = reply.tokens
     if (result.mode === 'pelican') result.image = probeSvgImage(reply.text)
   } catch (error) {
-    if (error instanceof GroupProbeError && error.reason === 'cleanupFailed') cleanupWarning.value = errorText(error)
     result.status = controller.signal.aborted ? 'cancelled' : 'error'
     result.text = controller.signal.aborted ? t('groupProbe.cancelled') : errorText(error)
   } finally {
     result.elapsed = Math.round(performance.now() - started)
-    if (props.show && props.group.id === groupId) history.value = [result, ...history.value].slice(0, 10)
+    if (props.show && activeGroup.value.id === groupId && props.apiKey?.id === keyId) history.value = [result, ...history.value].slice(0, 10)
     running.value = false
+    emit('tested')
     if (request === controller) request = undefined
   }
 }

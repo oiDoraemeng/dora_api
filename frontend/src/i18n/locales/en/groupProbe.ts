@@ -1,5 +1,11 @@
 export default {
   open: 'Probe group',
+  action: 'Probe',
+  group: 'Test group',
+  createFirst: 'Create and save a key first, then run a probe from the key list.',
+  inactiveKey: 'Enable the key and check its expiration and quota before testing.',
+  saveGroupFirst: 'Save this key’s group changes before testing.',
+  modelTimeout: 'Loading models timed out. Please retry.',
   title: 'Model probe',
   testType: 'Test type',
   candy: 'Candy test',
@@ -16,7 +22,7 @@ export default {
   promptPlaceholder: 'Enter a question or drawing request…',
   candyPrompt: 'A bag contains 100 identical candies, exactly one of which is poisoned. Each safe candy you eat earns you $10,000. Eating the poisoned candy ends the game and forfeits all your winnings. You must decide in advance the maximum number of candies to eat. Assuming random draws without replacement and maximizing expected winnings only, how many should you choose? Show your reasoning and answer.',
   pelicanPrompt: 'Draw a pelican riding a bicycle as a complete, directly renderable SVG. Make the large bill and throat pouch recognizable, place both feet on the pedals, and include the bicycle frame, two wheels and handlebars, with a simple bright outdoor background. Use viewBox="0 0 900 500". Return only SVG source, with no external images, scripts or explanatory text.',
-  billingHint: 'Tests call this group at normal rates and automatically remove the test key afterward. Results are for comparison only.',
+  billingHint: 'Loading the model list has no model usage charge. Tests use the current key at normal rates and record usage on that key. Results are for comparison only.',
   run: 'Run test',
   stop: 'Stop test',
   running: 'Waiting for the model response…',
@@ -31,5 +37,4 @@ export default {
   noSvg: 'The model did not return a valid SVG. Showing the original response.',
   emptyResponse: 'The model returned no displayable content. Try another model or retry.',
   timeout: 'The test exceeded 3 minutes. Please try again later.',
-  cleanupFailed: 'Test key #{id} could not be deleted automatically. Check and delete it in the key list.',
 }
