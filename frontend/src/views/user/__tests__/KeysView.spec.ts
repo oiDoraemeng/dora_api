@@ -246,7 +246,7 @@ const mountView = async () => {
         SearchInput: SearchInputStub,
         Icon: IconStub,
         UseKeyModal: true,
-        GroupProbeModal: { name: 'GroupProbeModal', props: ['show', 'group'], emits: ['close'], template: '<div data-test="probe-modal" />' },
+        GroupProbeModal: { name: 'GroupProbeModal', props: ['show', 'group', 'apiKey', 'groups'], emits: ['close', 'tested'], template: '<div data-test="probe-modal" />' },
         BulkEditKeysModal: true,
         EndpointPopover: true,
         GroupBadge: true,
@@ -275,22 +275,84 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
 }
 
 describe('user KeysView column settings', () => {
-  it('opens the group probe without selecting the group or submitting the creation form', async () => {
+  it('requires creation before opening a probe and preserves the unsaved form', async () => {
     getAvailableGroups.mockResolvedValue([{ id: 12, name: 'Probe group', platform: 'openai', subscription_type: 'standard' }])
     const wrapper = await mountView()
     await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
     await wrapper.get('[data-tour="key-form-name"]').setValue('Unsaved key')
     const checkbox = wrapper.get<HTMLInputElement>('[data-tour="key-form-group"] input[type="checkbox"]')
-    expect(checkbox.element.checked).toBe(false)
+    expect(wrapper.get('[data-probe-group="12"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-probe-group="12"]').trigger('click')
     expect(checkbox.element.checked).toBe(false)
     expect(keysAPI.create).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="probe-modal"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-tour="key-form-name"]').element.value).toBe('Unsaved key')
+    wrapper.unmount()
+  })
+
+  it('opens an existing key probe and refreshes usage after a test', async () => {
+    const group = { id: 12, name: 'Probe group', platform: 'openai', subscription_type: 'standard' }
+    getAvailableGroups.mockResolvedValue([group])
+    const key = { ...createApiKey(), group_id: 12, group_ids: [12] }
+    listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, pages: 1 })
+    const wrapper = await mountView()
+    await wrapper.get('[data-probe-key="1"]').trigger('click')
     const probe = wrapper.findComponent({ name: 'GroupProbeModal' })
+    expect(probe.props('apiKey')).toEqual(key)
     expect(probe.props('group')).toEqual({ id: 12, name: 'Probe group', platform: 'openai' })
+    const requests = listKeys.mock.calls.length
+    probe.vm.$emit('tested')
+    await flushPromises()
+    expect(listKeys.mock.calls.length).toBeGreaterThan(requests)
+    expect(keysAPI.create).not.toHaveBeenCalled()
     probe.vm.$emit('close')
     await nextTick()
     expect(wrapper.find('[data-test="probe-modal"]').exists()).toBe(false)
-    expect(wrapper.get<HTMLInputElement>('[data-tour="key-form-name"]').element.value).toBe('Unsaved key')
+    wrapper.unmount()
+  })
+
+  it('offers a probe on the saved key after creation succeeds', async () => {
+    const group = { id: 12, name: 'Saved group', platform: 'openai', subscription_type: 'standard' }
+    const key = { ...createApiKey(), group_id: 12, group_ids: [12], name: 'New key' }
+    getAvailableGroups.mockResolvedValue([group])
+    listKeys.mockResolvedValueOnce({ items: [], total: 0, page: 1, pages: 0 })
+    listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, pages: 1 })
+    vi.mocked(keysAPI.create).mockResolvedValue(key)
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await wrapper.get('[data-tour="key-form-name"]').setValue('New key')
+    await wrapper.get('[data-tour="key-form-group"] input[value="12"]').setValue(true)
+    expect(wrapper.get('[data-probe-group="12"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('#key-form').trigger('submit')
+    await flushPromises()
+    expect(keysAPI.create).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-probe-key="1"]').trigger('click')
+    expect(wrapper.findComponent({ name: 'GroupProbeModal' }).props('apiKey')).toEqual(key)
+    wrapper.unmount()
+  })
+
+  it('enables probing only saved bound groups when editing', async () => {
+    const key = { ...createApiKey(), group_id: 12, group_ids: [12] }
+    getAvailableGroups.mockResolvedValue([
+      { id: 12, name: 'Saved group', platform: 'openai', subscription_type: 'standard' },
+      { id: 34, name: 'Unsaved group', platform: 'openai', subscription_type: 'standard' },
+    ])
+    listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, pages: 1 })
+    const wrapper = await mountView()
+    await getButtonByText(wrapper, 'common.edit').trigger('click')
+    expect(wrapper.get('[data-probe-group="12"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-probe-group="34"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-probe-group="12"]').trigger('click')
+    expect(wrapper.findComponent({ name: 'GroupProbeModal' }).props('apiKey')).toEqual(key)
+    wrapper.unmount()
+  })
+
+  it('disables the key-list probe for an inactive key', async () => {
+    const key = { ...createApiKey(), status: 'inactive', group_id: 12, group_ids: [12] }
+    getAvailableGroups.mockResolvedValue([{ id: 12, name: 'Saved group', platform: 'openai' }])
+    listKeys.mockResolvedValue({ items: [key], total: 1, page: 1, pages: 1 })
+    const wrapper = await mountView()
+    expect(wrapper.get('[data-probe-key="1"]').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
 
