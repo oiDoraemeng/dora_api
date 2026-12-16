@@ -557,35 +557,42 @@
             </button>
           </div>
           <div class="grid max-h-64 gap-2 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-2 dark:border-dark-600 dark:bg-dark-900/50">
-            <label
+            <div
               v-for="option in formGroupOptions"
               :key="option.value"
               class="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent bg-white p-3 transition-colors hover:border-primary-300 dark:bg-dark-800 dark:hover:border-primary-700"
               :class="formData.group_ids.includes(option.value) ? 'border-primary-500 bg-primary-50/70 dark:border-primary-500 dark:bg-primary-500/10' : ''"
             >
-              <input
-                v-model="formData.group_ids"
-                type="checkbox"
-                :value="option.value"
-                class="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                @change="syncPrimaryGroup"
-              />
-              <span class="min-w-0 flex-1">
-                <GroupOptionItem
-                  :name="option.label"
-                  :platform="option.platform"
-                  :subscription-type="option.subscriptionType"
-                  :rate-multiplier="option.rate"
-                  :user-rate-multiplier="option.userRate"
-                  :peak-rate-enabled="option.peakRateEnabled"
-                  :peak-start="option.peakStart"
-                  :peak-end="option.peakEnd"
-                  :peak-rate-multiplier="option.peakRateMultiplier"
-                  :description="option.description"
-                  :selected="formData.group_ids.includes(option.value)"
+              <label class="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                <input
+                  v-model="formData.group_ids"
+                  type="checkbox"
+                  :value="option.value"
+                  class="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                  @change="syncPrimaryGroup"
                 />
-              </span>
-            </label>
+                <span class="min-w-0 flex-1">
+                  <GroupOptionItem
+                    :name="option.label"
+                    :platform="option.platform"
+                    :subscription-type="option.subscriptionType"
+                    :rate-multiplier="option.rate"
+                    :user-rate-multiplier="option.userRate"
+                    :peak-rate-enabled="option.peakRateEnabled"
+                    :peak-start="option.peakStart"
+                    :peak-end="option.peakEnd"
+                    :peak-rate-multiplier="option.peakRateMultiplier"
+                    :description="option.description"
+                    :selected="formData.group_ids.includes(option.value)"
+                  />
+                </span>
+              </label>
+              <button type="button" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 text-gray-400 hover:border-primary-400 hover:text-primary-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-dark-600 dark:hover:text-primary-400"
+                :title="t('groupProbe.open')" :aria-label="t('groupProbe.open')" :data-probe-group="option.value"
+                @click.stop="probeGroup = { id: option.value, name: option.label, platform: option.platform }">
+                <Icon name="beaker" size="sm" />
+              </button>
+            </div>
             <p v-if="formGroupOptions.length === 0" class="px-2 py-4 text-center text-sm text-gray-500 dark:text-gray-400">
               {{ t('common.noGroupsAvailable') }}
             </p>
@@ -1085,6 +1092,8 @@
       @cancel="showResetRateLimitDialog = false"
     />
 
+    <GroupProbeModal v-if="probeGroup" :show="true" :group="probeGroup" @close="probeGroup = null" />
+
     <!-- Use Key Modal -->
     <UseKeyModal
       :show="showUseKeyModal"
@@ -1219,6 +1228,7 @@ const { t } = useI18n()
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import GroupProbeModal from '@/components/keys/GroupProbeModal.vue'
 import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import DataTable from '@/components/common/DataTable.vue'
 	import Pagination from '@/components/common/Pagination.vue'
@@ -1393,6 +1403,7 @@ const filterSearch = ref('')
 const filterStatus = ref('')
 const filterGroupId = ref<string | number>('')
 
+const probeGroup = ref<{ id: number; name: string; platform: string } | null>(null)
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteDialog = ref(false)
@@ -1963,6 +1974,7 @@ const handleDelete = async () => {
 }
 
 const closeModals = () => {
+  probeGroup.value = null
   showCreateModal.value = false
   showEditModal.value = false
   selectedKey.value = null

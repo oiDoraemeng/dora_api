@@ -246,6 +246,7 @@ const mountView = async () => {
         SearchInput: SearchInputStub,
         Icon: IconStub,
         UseKeyModal: true,
+        GroupProbeModal: { name: 'GroupProbeModal', props: ['show', 'group'], emits: ['close'], template: '<div data-test="probe-modal" />' },
         BulkEditKeysModal: true,
         EndpointPopover: true,
         GroupBadge: true,
@@ -274,6 +275,25 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
 }
 
 describe('user KeysView column settings', () => {
+  it('opens the group probe without selecting the group or submitting the creation form', async () => {
+    getAvailableGroups.mockResolvedValue([{ id: 12, name: 'Probe group', platform: 'openai', subscription_type: 'standard' }])
+    const wrapper = await mountView()
+    await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
+    await wrapper.get('[data-tour="key-form-name"]').setValue('Unsaved key')
+    const checkbox = wrapper.get<HTMLInputElement>('[data-tour="key-form-group"] input[type="checkbox"]')
+    expect(checkbox.element.checked).toBe(false)
+    await wrapper.get('[data-probe-group="12"]').trigger('click')
+    expect(checkbox.element.checked).toBe(false)
+    expect(keysAPI.create).not.toHaveBeenCalled()
+    const probe = wrapper.findComponent({ name: 'GroupProbeModal' })
+    expect(probe.props('group')).toEqual({ id: 12, name: 'Probe group', platform: 'openai' })
+    probe.vm.$emit('close')
+    await nextTick()
+    expect(wrapper.find('[data-test="probe-modal"]').exists()).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-tour="key-form-name"]').element.value).toBe('Unsaved key')
+    wrapper.unmount()
+  })
+
   beforeEach(() => {
     authState.isAdmin = false
     localStorage.clear()
