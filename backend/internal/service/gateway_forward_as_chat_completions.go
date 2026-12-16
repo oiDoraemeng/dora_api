@@ -32,11 +32,15 @@ func (s *GatewayService) ForwardAsChatCompletions(
 	account *Account,
 	body []byte,
 	parsed *ParsedRequest,
-) (*ForwardResult, error) {
+) (result *ForwardResult, err error) {
 	startTime := time.Now()
 	if err := rejectGeminiAccountOnAnthropicChain(account); err != nil {
 		return nil, err
 	}
+	requestedQualityModel := gjson.GetBytes(body, "model").String()
+	defer func() {
+		s.reportGatewayQuality(ctx, account, requestedQualityModel, result, err, time.Since(startTime))
+	}()
 
 	// Resolve and clean removed fields before typed protocol conversion.
 	originalModel := gjson.GetBytes(body, "model").String()
@@ -254,7 +258,6 @@ func (s *GatewayService) ForwardAsChatCompletions(
 
 	// 13. Handle normal response
 	// Read Anthropic SSE → convert to Responses events → convert to CC format
-	var result *ForwardResult
 	var handleErr error
 	if clientStream {
 		writerSizeBeforeStream := c.Writer.Size()

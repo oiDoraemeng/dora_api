@@ -266,8 +266,13 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	var firstTokenMs *int
 	var clientDisconnect bool
 	if input.RequestStream {
+		writerSizeBeforeStream := c.Writer.Size()
 		streamResult, err := s.handleStreamingResponseAnthropicAPIKeyPassthrough(ctx, resp, c, account, input.StartTime, input.RequestModel)
 		if err != nil {
+			var sseErr *sseStreamErrorEventError
+			if errors.As(err, &sseErr) {
+				return nil, s.sseStreamErrorEventFailover(ctx, c, account, resp, sseErr.RawData, input.RequestModel, c.Writer.Size() != writerSizeBeforeStream)
+			}
 			// 流中断时保留已观测到的 usage 与错误一起返回，避免上游已计量的请求
 			// 完全漏记漏计费（issue #5148）。
 			if partial := partialStreamUsageResult(c, resp, streamResult, input.OriginalModel, input.RequestModel, input.StartTime, err); partial != nil {
@@ -509,6 +514,22 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 		keepaliveCh = keepaliveTimer.C
 	}
 	lastDataAt := time.Now()
+	initialWriterSize := c.Writer.Size()
+	// Hold only the first event's framing until its data is known. Committing
+	// "event: error" first would prevent failover for an HTTP-200 error stream.
+	// Successful data immediately releases the prefix; buffering is bounded.
+	var startupPrefix strings.Builder
+	flushStartupPrefix := func() {
+		if startupPrefix.Len() == 0 {
+			return
+		}
+		if !clientDisconnected {
+			if _, err := io.WriteString(w, startupPrefix.String()); err != nil {
+				clientDisconnected = true
+			}
+		}
+		startupPrefix.Reset()
+	}
 	resetKeepaliveTimer := func() {
 		if keepaliveTimer == nil {
 			return
@@ -531,6 +552,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				queueBudget.release(len(ev.line))
 			}
 			if !ok {
+				flushStartupPrefix()
 				if !clientDisconnected {
 					// 兜底补刷，确保最后一个未以空行结尾的事件也能及时送达客户端。
 					flusher.Flush()
@@ -564,8 +586,13 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 			}
 
 			line := ev.line
-			if data, ok := extractAnthropicSSEDataLine(line); ok {
+			data, isDataLine := extractAnthropicSSEDataLine(line)
+			if isDataLine {
 				trimmed := strings.TrimSpace(data)
+				if c.Writer.Size() == initialWriterSize && gjson.Get(trimmed, "type").String() == "error" &&
+					isAnthropicRelayPoolUnavailable(account, http.StatusServiceUnavailable, []byte(trimmed)) {
+					return nil, &sseStreamErrorEventError{RawData: trimmed}
+				}
 				observer.ObserveAnthropic([]byte(trimmed))
 				if anthropicStreamEventIsTerminal("", trimmed) {
 					sawTerminalEvent = true
@@ -588,6 +615,13 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				}
 			}
 
+			if !clientDisconnected && c.Writer.Size() == initialWriterSize && !isDataLine && !sawTerminalEvent && startupPrefix.Len()+len(line)+1 <= 64<<10 {
+				startupPrefix.WriteString(line)
+				startupPrefix.WriteByte('\n')
+				inPartialEvent = line != ""
+				continue
+			}
+			flushStartupPrefix()
 			if !clientDisconnected {
 				restored := reverseToolNamesIfPresentString(c, line)
 				if _, err := io.WriteString(w, restored); err != nil {

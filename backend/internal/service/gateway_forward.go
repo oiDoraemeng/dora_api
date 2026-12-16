@@ -1113,7 +1113,8 @@ func (s *GatewayService) isStickyAccountUpstreamRestricted(ctx context.Context, 
 
 // sseStreamErrorEventFailover 把上游 HTTP 200 + SSE 流体内的 event:error 帧转为
 // UpstreamFailoverError：尚未向客户端写出内容且错误类型为 overloaded_error 时按 529
-// 处理并触发账号侧副作用，其余按 403；同时登记 stream_error 运维记录。
+// 处理；relay 空池错误按 503 并应用短暂模型冷却，其余按 403。
+// 已写出的流不改变既有分类；同时登记 stream_error 运维记录。
 func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, rawData, model string, outputStarted bool) *UpstreamFailoverError {
 	body := []byte(rawData)
 	if !outputStarted && s.accountRepo != nil && isUpstreamParameterCapabilityError(http.StatusBadRequest, body) {
@@ -1131,6 +1132,11 @@ func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin
 			Body:       io.NopCloser(bytes.NewReader(body)),
 		}
 		s.handleFailoverSideEffects(ctx, syntheticResp, account, model)
+	} else if !outputStarted && isAnthropicRelayPoolUnavailable(account, http.StatusServiceUnavailable, body) {
+		semanticStatus = http.StatusServiceUnavailable
+		if s.rateLimitService != nil {
+			s.rateLimitService.HandleUpstreamError(ctx, account, semanticStatus, resp.Header, body, model)
+		}
 	}
 
 	upstreamMsg := sanitizeUpstreamErrorMessage(
@@ -1166,7 +1172,8 @@ func (s *GatewayService) sseStreamErrorEventFailover(ctx context.Context, c *gin
 	)
 
 	return &UpstreamFailoverError{
-		StatusCode:   semanticStatus,
-		ResponseBody: body,
+		StatusCode:      semanticStatus,
+		ResponseBody:    body,
+		ResponseHeaders: resp.Header,
 	}
 }

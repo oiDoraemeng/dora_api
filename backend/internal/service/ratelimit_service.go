@@ -1038,6 +1038,9 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 		)
 		return false
 	}
+	if account.Platform == PlatformAnthropic && account.Type == AccountTypeAPIKey && isHTMLResponse(responseBody) {
+		return s.handleAnthropicRelayHTMLForbidden(ctx, account)
+	}
 
 	if account.Platform == PlatformAntigravity {
 		return s.handleAntigravity403(ctx, account, upstreamMsg, responseBody)
