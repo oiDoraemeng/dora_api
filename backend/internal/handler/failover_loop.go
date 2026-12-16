@@ -201,6 +201,7 @@ type FailoverState struct {
 	FailedAccountIDs      map[int64]struct{}
 	SameAccountRetryCount map[int64]int
 	LastFailoverErr       *service.UpstreamFailoverError
+	LastFailoverPlatform  string
 	ForceCacheBilling     bool
 	hasBoundSession       bool
 
@@ -277,6 +278,7 @@ func (s *FailoverState) HandleFailoverError(
 		return FailoverCanceled
 	}
 	s.LastFailoverErr = failoverErr
+	s.LastFailoverPlatform = platform
 	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
 		return FailoverExhausted
 	}
@@ -356,7 +358,10 @@ func (s *FailoverState) HandleSelectionExhausted(ctx context.Context) FailoverAc
 		return FailoverCanceled
 	}
 
-	if s.LastFailoverErr != nil &&
+	// Reopening exhausted candidates is an Antigravity capacity workaround.
+	// A relay API returning 503 must yield to another account, then fail fast
+	// when none remain; otherwise one dead relay receives eleven attempts.
+	if s.LastFailoverPlatform == service.PlatformAntigravity && s.LastFailoverErr != nil &&
 		s.LastFailoverErr.StatusCode == http.StatusServiceUnavailable &&
 		s.SwitchCount <= s.MaxSwitches {
 

@@ -1019,6 +1019,7 @@ func TestHandleSelectionExhausted(t *testing.T) {
 	t.Run("503且未耗尽_等待后返回Continue并清除失败列表", func(t *testing.T) {
 		fs := NewFailoverState(3, false)
 		fs.LastFailoverErr = newTestFailoverErr(503, false, false)
+		fs.LastFailoverPlatform = service.PlatformAntigravity
 		fs.FailedAccountIDs[100] = struct{}{}
 		fs.SwitchCount = 1
 
@@ -1035,6 +1036,7 @@ func TestHandleSelectionExhausted(t *testing.T) {
 	t.Run("503但SwitchCount已超过MaxSwitches_返回Exhausted", func(t *testing.T) {
 		fs := NewFailoverState(2, false)
 		fs.LastFailoverErr = newTestFailoverErr(503, false, false)
+		fs.LastFailoverPlatform = service.PlatformAntigravity
 		fs.SwitchCount = 3 // > MaxSwitches(2)
 
 		start := time.Now()
@@ -1048,6 +1050,7 @@ func TestHandleSelectionExhausted(t *testing.T) {
 	t.Run("503但context已取消_返回Canceled", func(t *testing.T) {
 		fs := NewFailoverState(3, false)
 		fs.LastFailoverErr = newTestFailoverErr(503, false, false)
+		fs.LastFailoverPlatform = service.PlatformAntigravity
 
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -1086,6 +1089,7 @@ func TestHandleSelectionExhausted(t *testing.T) {
 	t.Run("503且SwitchCount等于MaxSwitches_仍可重试", func(t *testing.T) {
 		fs := NewFailoverState(2, false)
 		fs.LastFailoverErr = newTestFailoverErr(503, false, false)
+		fs.LastFailoverPlatform = service.PlatformAntigravity
 		fs.SwitchCount = 2 // == MaxSwitches，条件是 <=，仍可重试
 
 		action := fs.HandleSelectionExhausted(context.Background())

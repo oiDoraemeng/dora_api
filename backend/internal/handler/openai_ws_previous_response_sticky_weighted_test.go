@@ -134,7 +134,7 @@ func TestOpenAIResponsesWebSocket_FirstFrameContinuationPinsBoundAccountInSticky
 		nil,
 		&service.DeferredService{},
 		nil, nil, nil, nil, nil, nil, nil,
-	)
+		nil)
 
 	cache := &concurrencyCacheMock{
 		acquireUserSlotFn: func(ctx context.Context, userID int64, maxConcurrency int, requestID string) (bool, error) {

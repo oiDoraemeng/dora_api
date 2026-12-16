@@ -14,6 +14,8 @@
 
 **AI API 网关平台 - 订阅配额分发管理**
 
+本地项目维护与发布请先阅读 [Dora2API / DomiAPI 分支说明](docs/PROJECT_VARIANTS.md)。
+
 [English](README.md) | 中文 | [日本語](README_JA.md)
 
 </div>
