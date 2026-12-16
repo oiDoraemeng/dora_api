@@ -12,10 +12,15 @@
       </div>
       <div>
         <label :for="`${inputId}-model`" class="input-label">{{ t('groupProbe.model') }}</label>
-        <input :id="`${inputId}-model`" v-model="model" class="input font-mono" :list="`${inputId}-models`"
-          :placeholder="t('groupProbe.modelPlaceholder')" :disabled="running" autocomplete="off" data-test="probe-model" />
-        <datalist :id="`${inputId}-models`"><option v-for="id in models" :key="id" :value="id" /></datalist>
-        <p class="input-hint">{{ loadingModels ? t('common.loading') : modelsFailed ? t('groupProbe.modelsFailed') : t('groupProbe.modelHint') }}</p>
+        <div class="flex items-center gap-2">
+          <select :id="`${inputId}-model`" v-model="model" class="input min-w-0 flex-1 font-mono"
+            :disabled="running || loadingModels || !models.length" data-test="probe-model">
+            <option v-if="!models.length" value="" disabled>{{ loadingModels ? t('common.loading') : t('groupProbe.modelPlaceholder') }}</option>
+            <option v-for="id in models" :key="id" :value="id">{{ id }}</option>
+          </select>
+          <button v-if="!loadingModels && (modelsFailed || !models.length)" type="button" class="btn btn-secondary shrink-0" data-test="probe-retry-models" @click="loadModels">{{ t('groupProbe.retryModels') }}</button>
+        </div>
+        <p class="input-hint" role="status">{{ loadingModels ? t('groupProbe.loadingModels') : modelsFailed ? t('groupProbe.modelsFailed') : !models.length ? t('groupProbe.noModels') : t('groupProbe.modelHint', { count: models.length }) }}</p>
       </div>
       <div v-if="selectedMode === 'custom'">
         <label :for="`${inputId}-prompt`" class="input-label">{{ t('groupProbe.prompt') }}</label>
@@ -26,7 +31,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="max-w-lg text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('groupProbe.billingHint') }}</p>
         <button v-if="running" type="button" class="btn btn-secondary shrink-0" data-test="probe-stop" @click="stop">{{ t('groupProbe.stop') }}</button>
-        <button v-else type="button" class="btn btn-primary shrink-0" :disabled="!model.trim() || !prompt.trim()" data-test="probe-run" @click="run">
+        <button v-else type="button" class="btn btn-primary shrink-0" :disabled="!canRun" data-test="probe-run" @click="run">
           <Icon name="play" size="sm" class="mr-2" />{{ t('groupProbe.run') }}
         </button>
       </div>
@@ -92,6 +97,7 @@ const modes = computed(() => [
   { id: 'custom' as const, icon: '✎', label: t('groupProbe.custom') },
 ])
 const prompt = computed(() => selectedMode.value === 'custom' ? customPrompt.value : selectedMode.value === 'candy' ? t('groupProbe.candyPrompt') : t('groupProbe.pelicanPrompt'))
+const canRun = computed(() => !loadingModels.value && !modelsFailed.value && models.value.includes(model.value) && !!prompt.value.trim())
 const modeLabel = (mode: Mode) => modes.value.find((item) => item.id === mode)?.label
 const statusLabel = (status: Status) => status === 'success' ? t('groupProbe.success') : status === 'cancelled' ? t('groupProbe.cancelled') : t('groupProbe.failed')
 const errorText = (error: unknown): string => {
@@ -106,32 +112,39 @@ const errorText = (error: unknown): string => {
 const stop = () => request?.abort()
 const close = () => { stop(); modelRequest?.abort(); emit('close') }
 
-watch(() => [props.show, props.group.id] as const, async ([show, groupId]) => {
+async function loadModels() {
   modelRequest?.abort()
-  stop()
   models.value = []
   modelsFailed.value = false
-  if (!show) return
   model.value = ''
-  history.value = []
   cleanupWarning.value = ''
   const controller = new AbortController()
   modelRequest = controller
   loadingModels.value = true
   try {
-    const available = await getProbeModels(groupId, controller.signal)
+    const available = await getProbeModels(props.group, controller.signal)
     if (controller.signal.aborted) return
     models.value = available
-    if (!model.value) model.value = available[0] || ''
-  } catch {
-    if (!controller.signal.aborted) modelsFailed.value = true
+    model.value = available[0] || ''
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      modelsFailed.value = true
+      if (error instanceof GroupProbeError && error.reason === 'cleanupFailed') cleanupWarning.value = errorText(error)
+    }
   } finally {
     if (modelRequest === controller) loadingModels.value = false
   }
+}
+
+watch(() => [props.show, props.group.id] as const, ([show]) => {
+  modelRequest?.abort()
+  stop()
+  history.value = []
+  if (show) void loadModels()
 }, { immediate: true })
 
 async function run() {
-  if (running.value || !model.value.trim() || !prompt.value.trim()) return
+  if (running.value || !canRun.value) return
   const controller = new AbortController()
   request = controller
   const groupId = props.group.id

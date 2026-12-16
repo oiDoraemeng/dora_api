@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getProbeModels, probeSvgImage, runGroupProbe } from '../groupProbe'
 
-const { create, update, remove, getAvailable } = vi.hoisted(() => ({
-  create: vi.fn(), update: vi.fn(), remove: vi.fn(), getAvailable: vi.fn(),
+const { create, update, remove } = vi.hoisted(() => ({
+  create: vi.fn(), update: vi.fn(), remove: vi.fn(),
 }))
 vi.mock('../keys', () => ({ keysAPI: { create, update, delete: remove } }))
-vi.mock('../channels', () => ({ userChannelsAPI: { getAvailable } }))
 const fetchMock = vi.fn()
 const group = { id: 12, name: 'OpenAI group', platform: 'openai' }
 
@@ -94,13 +93,38 @@ describe('group probe gateway calls', () => {
     expect(remove).toHaveBeenCalledWith(91)
   })
 
-  it('only suggests models from sections containing the selected group', async () => {
-    getAvailable.mockResolvedValue([{ platforms: [
-      { groups: [{ id: 12 }], supported_models: [{ name: 'b' }, { name: 'a' }, { name: 'b' }] },
-      { groups: [{ id: 30 }], supported_models: [{ name: 'private-model' }] },
-    ] }])
-    expect(await getProbeModels(12, new AbortController().signal)).toEqual(['a', 'b'])
-    expect(create).not.toHaveBeenCalled()
+  it('automatically loads the effective group models from the gateway without the channel page', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: [{ id: 'b' }, { id: 'a' }, { id: 'b' }, { id: '' }, { id: null }] }) })
+    expect(await getProbeModels(group, new AbortController().signal)).toEqual(['a', 'b'])
+    expect(create).toHaveBeenCalledWith('[Probe] OpenAI group', 12, undefined, undefined, undefined, 1, 1)
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/v1/models'), expect.objectContaining({ headers: { Authorization: 'Bearer sk-probe-only' } }))
+    expect(remove).toHaveBeenCalledWith(91)
+  })
+
+  it('loads Antigravity models through its dedicated endpoint', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: [{ id: 'claude-test' }] }) })
+    expect(await getProbeModels({ ...group, platform: 'antigravity' }, new AbortController().signal)).toEqual(['claude-test'])
+    expect(fetchMock.mock.calls[0][0]).toContain('/antigravity/v1/models')
+    expect(remove).toHaveBeenCalledWith(91)
+  })
+
+  it('cleans up model-list keys on failure and accepts an empty list', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { message: 'Unavailable' } }) })
+    await expect(getProbeModels(group, new AbortController().signal)).rejects.toThrow('Unavailable')
+    expect(remove).toHaveBeenCalledWith(91)
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) })
+    expect(await getProbeModels(group, new AbortController().signal)).toEqual([])
+  })
+
+  it('aborts slow model discovery after 30 seconds and deletes the temporary key', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+    }))
+    const checked = expect(getProbeModels(group, new AbortController().signal)).rejects.toMatchObject({ reason: 'timeout' })
+    await vi.advanceTimersByTimeAsync(30_000)
+    await checked
+    expect(remove).toHaveBeenCalledWith(91)
   })
 
   it('uses an image URL for valid SVG and rejects malformed or non-SVG output', () => {

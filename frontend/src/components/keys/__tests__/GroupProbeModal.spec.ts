@@ -54,17 +54,57 @@ describe('GroupProbeModal', () => {
     wrapper.unmount()
   })
 
-  it('allows manual model entry and custom prompts if model suggestions fail', async () => {
-    getProbeModels.mockRejectedValue(new Error('page disabled'))
+  it('loads and selects models automatically, allowing a different model for a custom test', async () => {
+    getProbeModels.mockResolvedValue(['first-model', 'second-model'])
     const wrapper = await open()
-    expect(wrapper.text()).toContain(groupProbe.modelsFailed)
-    await wrapper.get('[data-test="probe-model"]').setValue('manual-model')
+    expect(getProbeModels).toHaveBeenCalledWith(group, expect.any(AbortSignal))
+    expect(wrapper.find('input').exists()).toBe(false)
+    expect(wrapper.get<HTMLSelectElement>('[data-test="probe-model"]').element.value).toBe('first-model')
+    await wrapper.get('[data-test="probe-model"]').setValue('second-model')
     await wrapper.get('[data-test="probe-mode-custom"]').trigger('click')
     expect(wrapper.get('[data-test="probe-run"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="probe-prompt"]').setValue('Custom question')
     await wrapper.get('[data-test="probe-run"]').trigger('click')
     await flushPromises()
-    expect(runGroupProbe).toHaveBeenCalledWith(group, 'manual-model', 'Custom question', expect.any(AbortSignal))
+    expect(runGroupProbe).toHaveBeenCalledWith(group, 'second-model', 'Custom question', expect.any(AbortSignal))
+    wrapper.unmount()
+  })
+
+  it('disables testing while models load and ignores a stale response after switching groups', async () => {
+    let finish!: (models: string[]) => void
+    getProbeModels.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const wrapper = await open()
+    expect(wrapper.get('[data-test="probe-model"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="probe-run"]').attributes('disabled')).toBeDefined()
+    await wrapper.setProps({ group: { ...group, id: 34 } })
+    await flushPromises()
+    expect(getProbeModels.mock.calls[0][1].aborted).toBe(true)
+    finish(['old-group-model'])
+    await flushPromises()
+    expect(wrapper.get<HTMLSelectElement>('[data-test="probe-model"]').element.value).toBe('test-model')
+    expect(wrapper.text()).not.toContain('old-group-model')
+    wrapper.unmount()
+  })
+
+  it('offers retry after loading fails and selects the loaded model automatically', async () => {
+    getProbeModels.mockRejectedValueOnce(new Error('network unavailable'))
+    const wrapper = await open()
+    expect(wrapper.text()).toContain(groupProbe.modelsFailed)
+    expect(wrapper.get('[data-test="probe-model"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="probe-run"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="probe-retry-models"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get<HTMLSelectElement>('[data-test="probe-model"]').element.value).toBe('test-model')
+    expect(wrapper.get('[data-test="probe-run"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows an empty state without permitting arbitrary model IDs', async () => {
+    getProbeModels.mockResolvedValue([])
+    const wrapper = await open()
+    expect(wrapper.text()).toContain(groupProbe.noModels)
+    expect(wrapper.get('[data-test="probe-run"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input').exists()).toBe(false)
     wrapper.unmount()
   })
 
