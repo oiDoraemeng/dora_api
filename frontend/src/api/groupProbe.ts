@@ -1,6 +1,5 @@
 import { keysAPI } from './keys'
 import { buildGatewayUrl } from './url'
-import { userChannelsAPI } from './channels'
 
 export interface ProbeGroup {
   id: number
@@ -29,20 +28,12 @@ async function removeProbeKey(id: number): Promise<void> {
   }
 }
 
-/** Suggestions are optional: users can enter model IDs when the channel page is disabled. */
-export async function getProbeModels(groupId: number, signal: AbortSignal): Promise<string[]> {
-  const channels = await userChannelsAPI.getAvailable({ signal })
-  return [...new Set(channels.flatMap((channel) => channel.platforms
-    .filter((section) => section.groups.some((group) => group.id === groupId))
-    .flatMap((section) => section.supported_models.map((model) => model.name))))].sort()
-}
-
-export async function runGroupProbe(
+async function withProbeKey<T>(
   group: ProbeGroup,
-  model: string,
-  prompt: string,
   signal: AbortSignal,
-): Promise<ProbeReply> {
+  timeoutMs: number,
+  action: (key: string, signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   signal.throwIfAborted()
   // A dedicated single-group key preserves normal access, subscription and billing checks.
   // Do not abort creation: its ID is needed for cleanup even if the dialog closes meanwhile.
@@ -52,26 +43,62 @@ export async function runGroupProbe(
   const abort = () => controller.abort()
   signal.addEventListener('abort', abort, { once: true })
   let timedOut = false
-  const timeout = setTimeout(() => { timedOut = true; controller.abort() }, 180_000)
+  const timeout = setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs)
   try {
     signal.throwIfAborted()
     // Bound the fallback lifetime if the browser exits before finally can delete the key.
     await keysAPI.update(key.id, { expires_at: new Date(Date.now() + 15 * 60_000).toISOString() })
     signal.throwIfAborted()
-    const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${key.key}` }
+    return await action(key.key, controller.signal)
+  } catch (error) {
+    if (timedOut) throw new GroupProbeError('timeout')
+    throw error
+  } finally {
+    clearTimeout(timeout)
+    signal.removeEventListener('abort', abort)
+    await removeProbeKey(key.id)
+  }
+}
+
+/** Fetch the group's effective gateway list, including its model allowlist. */
+export async function getProbeModels(group: ProbeGroup, signal: AbortSignal): Promise<string[]> {
+  return withProbeKey(group, signal, 30_000, async (key, requestSignal) => {
+    const path = group.platform === 'antigravity' ? '/antigravity/v1/models' : '/v1/models'
+    const response = await fetch(buildGatewayUrl(path), {
+      headers: { Authorization: `Bearer ${key}` }, signal: requestSignal,
+    })
+    const data = await response.json()
+    if (!response.ok || data?.error || !Array.isArray(data?.data)) {
+      const detail = data?.error?.message || data?.message
+      throw new Error(typeof detail === 'string' ? detail : `HTTP ${response.status}`)
+    }
+    const ids = (data.data as Array<{ id?: unknown }>).flatMap((entry) =>
+      typeof entry?.id === 'string' && entry.id.trim() ? [entry.id.trim()] : [])
+    return [...new Set(ids)].sort()
+  })
+}
+
+export async function runGroupProbe(
+  group: ProbeGroup,
+  model: string,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<ProbeReply> {
+  return withProbeKey(group, signal, 180_000, async (key, requestSignal) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }
     let path = '/v1/chat/completions'
     let body: unknown = { model, messages: [{ role: 'user', content: prompt }], max_tokens: 8192, stream: false }
     if (group.platform === 'anthropic' || group.platform === 'antigravity') {
       path = group.platform === 'antigravity' ? '/antigravity/v1/messages' : '/v1/messages'
-      headers['x-api-key'] = key.key
+      headers['x-api-key'] = key
       headers['anthropic-version'] = '2023-06-01'
     } else if (group.platform === 'gemini') {
       path = `/v1beta/models/${encodeURIComponent(model)}:generateContent`
-      headers['x-goog-api-key'] = key.key
+      headers['x-goog-api-key'] = key
       body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 8192 } }
     }
     const response = await fetch(buildGatewayUrl(path), {
-      method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal,
+      method: 'POST', headers, body: JSON.stringify(body), signal: requestSignal,
     })
     const data = await response.json().catch(() => null)
     if (!response.ok || data?.error) {
@@ -86,14 +113,7 @@ export async function runGroupProbe(
     const tokens = usage?.total_tokens ?? (usage && typeof usage.input_tokens === 'number' && typeof usage.output_tokens === 'number'
       ? usage.input_tokens + usage.output_tokens : data?.usageMetadata?.totalTokenCount)
     return { text, tokens: typeof tokens === 'number' ? tokens : undefined }
-  } catch (error) {
-    if (timedOut) throw new GroupProbeError('timeout')
-    throw error
-  } finally {
-    clearTimeout(timeout)
-    signal.removeEventListener('abort', abort)
-    await removeProbeKey(key.id)
-  }
+  })
 }
 
 /** Render SVG as an image (no inline HTML or executable document). */
