@@ -134,6 +134,10 @@ func registerRoutes(
 	if h.GroupProbe != nil {
 		h.GroupProbe.SetGateway(r)
 		h.GroupProbe.SetModelCatalog(h.Gateway.Models, h.Gateway.AntigravityModels)
+		h.GroupProbe.SetBazaarLink(settingService.GetFrontendURL)
+		// Probe callbacks authenticate with a short-lived, model-scoped capability.
+		v1.GET("/group-probes/bazaarlink/relay/:id/v1/models", h.GroupProbe.BazaarLinkRelay)
+		v1.POST("/group-probes/bazaarlink/relay/:id/v1/chat/completions", h.GroupProbe.BazaarLinkRelay)
 	}
 	routes.RegisterPaymentRoutes(v1, h.Payment, h.PaymentWebhook, h.Admin.Payment, jwtAuth, adminAuth, auditLog, settingService, panelRateLimiter, redisClient)
 

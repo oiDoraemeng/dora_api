@@ -30,6 +30,15 @@ async function view(key: ProbeKey | null = apiKey, groups = [group]) { const wra
 afterEach(() => { wrappers.forEach((wrapper) => wrapper.unmount()); wrappers = []; vi.useRealTimers() })
 describe('GroupProbeModal', () => {
   beforeEach(() => { vi.resetAllMocks(); getProbeModels.mockResolvedValue(['test-model']); getProbeHistory.mockResolvedValue([]); getProbeHistoryPage.mockImplementation(async (groupId,model,question, _key, _cursor,signal) => ({items:question.startsWith('reasoning') ? [] : (await getProbeHistory(groupId,model,question,signal)).slice(0,12),has_more:false,next_cursor:''})); getProbeQuestions.mockResolvedValue(questions); getProbeKeys.mockResolvedValue([apiKey]); getProbeTask.mockResolvedValue(null); startProbeTask.mockResolvedValue(completedTask()); stopProbeTask.mockResolvedValue(undefined); streamGroupProbe.mockResolvedValue({ result: result(), shared: true }) })
+  it('offers BazaarLink testing separately from the prompt and shared history', async () => {
+    const wrapper = await view()
+    await wrapper.get('[data-test="probe-mode-bazaarlink"]').trigger('click'); await flushPromises()
+    expect(wrapper.find('[data-test="bazaar-probe-panel"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="probe-preset"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="shared-history-section"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="bazaar-run"]').attributes('disabled')).toBeDefined()
+    expect(streamGroupProbe).not.toHaveBeenCalled()
+  })
   it('shows a result and retains it through the parent usage refresh', async () => {
     const wrapper = await view()
     await wrapper.get('[data-test="probe-run"]').trigger('click'); await flushPromises()

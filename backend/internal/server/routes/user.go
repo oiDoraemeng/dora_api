@@ -88,6 +88,9 @@ func RegisterUserRoutes(
 			probes.POST("/tasks", panelRateLimiter.Heavy(), h.GroupProbe.StartTask)
 			probes.GET("/tasks", h.GroupProbe.Task)
 			probes.POST("/tasks/:id/stop", h.GroupProbe.StopTask)
+			probes.POST("/bazaarlink", panelRateLimiter.Heavy(), h.GroupProbe.StartBazaarLink)
+			probes.GET("/bazaarlink/:id", h.GroupProbe.BazaarLinkStatus)
+			probes.POST("/bazaarlink/:id/stop", h.GroupProbe.StopBazaarLink)
 		}
 
 		// API Key管理

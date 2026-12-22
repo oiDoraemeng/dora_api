@@ -5,8 +5,8 @@ import { refreshAuthTokens } from './tokenRefresh'
 
 export type ProbeKey = Pick<ApiKey, 'id' | 'key' | 'name' | 'status' | 'group_id' | 'group_ids' | 'expires_at'>
 export interface ProbeGroup { id: number; name: string; platform: string }
-export type ProbeMode = 'candy' | 'pelican' | 'reasoning' | 'custom'
-export interface ProbeQuestion { id: string; mode: Exclude<ProbeMode, 'custom'>; title: string; prompt: string; standard_answer?: string }
+export type ProbeMode = 'candy' | 'pelican' | 'reasoning' | 'custom' | 'bazaarlink'
+export interface ProbeQuestion { id: string; mode: Exclude<ProbeMode, 'custom' | 'bazaarlink'>; title: string; prompt: string; standard_answer?: string }
 export interface ProbeResult {
   id: number
   group_id: number

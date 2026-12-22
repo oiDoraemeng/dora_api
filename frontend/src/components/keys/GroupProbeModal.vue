@@ -39,7 +39,8 @@
             </Select>
             <p v-if="allReasoning" class="mt-2 text-xs leading-5 text-amber-700 dark:text-amber-300">{{ t('groupProbe.allReasoningHint', { count: reasoningQuestions.length }) }}</p>
           </div>
-          <template v-if="selectedMode === 'custom'">
+          <p v-if="selectedMode === 'bazaarlink'" class="text-xs leading-6 text-gray-500">{{ t('groupProbe.bazaarDescription') }}</p>
+          <template v-else-if="selectedMode === 'custom'">
             <label :for="`${inputId}-prompt`" class="input-label">{{ t('groupProbe.prompt') }}</label>
             <textarea :id="`${inputId}-prompt`" v-model="customPrompt" class="input min-h-36 flex-1 resize-none" rows="8" :placeholder="t('groupProbe.promptPlaceholder')" :disabled="running || restoringTask" maxlength="20000" data-test="probe-prompt" />
           </template>
@@ -50,13 +51,14 @@
           </template>
         </div>
         </div>
-        <div class="detection-action border-t border-gray-200/70 dark:border-dark-600">
+        <div v-if="selectedMode !== 'bazaarlink'" class="detection-action border-t border-gray-200/70 dark:border-dark-600">
           <button v-if="running" type="button" class="btn btn-secondary w-full" data-test="probe-stop" @click="stop"><Icon name="refresh" size="sm" class="mr-2 animate-spin" />{{ t('groupProbe.stop') }}</button>
           <button v-else type="button" class="btn btn-primary w-full" :disabled="!canRun" data-test="probe-run" @click="run"><Icon name="play" size="sm" class="mr-2" />{{ allReasoning ? t('groupProbe.runAll', { count: reasoningQuestions.length }) : t('groupProbe.run') }}</button>
           <p class="mt-3 text-xs leading-5 text-gray-400">{{ t('groupProbe.billingHint') }}</p>
         </div>
       </aside>
-      <section ref="resultsPanel" class="detection-results" data-test="shared-history-section" @scroll.passive="onHistoryScroll">
+      <BazaarProbePanel v-if="selectedMode === 'bazaarlink' && show" :key="`${currentKey?.id}:${activeGroup.id}:${model}`" class="detection-results" :group="activeGroup" :api-key="currentKey" :model="model" :ready="!restoringTask && !keyIssue && !loadingModels && models.includes(model)" @busy="running = $event" @tested="emit('tested')" />
+      <section v-else ref="resultsPanel" class="detection-results" data-test="shared-history-section" @scroll.passive="onHistoryScroll">
         <div class="detection-history-heading">
           <h4 class="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100" :title="t(isShared ? 'groupProbe.sharedHistoryHint' : 'groupProbe.privateHistoryHint')">{{ t(isShared ? 'groupProbe.sharedHistoryTitle' : 'groupProbe.privateHistoryTitle') }}<span class="rounded-full bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">{{ history.length }}</span></h4>
           <button v-if="isShared" type="button" class="text-xs text-teal-600 dark:text-teal-300" data-test="probe-refresh-history" :disabled="historyLoading" @click="loadHistory()">{{ t('groupProbe.refreshHistory') }}</button>
@@ -112,6 +114,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import Select from '@/components/common/Select.vue'
 import GroupModelPicker from './GroupModelPicker.vue'
+import BazaarProbePanel from './BazaarProbePanel.vue'
 import { getProbeModels, getProbeHistoryPage, getProbeQuestions, getProbeKeys, getProbeTask, startProbeTask, stopProbeTask, type ProbeTask, GroupProbeError, probeConflictReason, probeKeyIssue, probeSvgImage, streamGroupProbe, type ProbeGroup, type ProbeKey, type ProbeMode, type ProbeQuestion, type ProbeResult } from '@/api/groupProbe'
 import { probeFinalAnswer, probeAnswerMatch } from '@/utils/probeAnswer'
 const props = defineProps<{ show: boolean; group: ProbeGroup; apiKey: ProbeKey | null; groups?: ProbeGroup[] }>()
@@ -204,6 +207,7 @@ const modes = computed(() => [
   { id: 'pelican' as const, icon: '🚲', label: t('groupProbe.pelican') },
   { id: 'reasoning' as const, icon: '🧠', label: t('groupProbe.reasoning') },
   { id: 'custom' as const, icon: '✎', label: t('groupProbe.custom') },
+  { id: 'bazaarlink' as const, icon: '🔎', label: t('groupProbe.bazaarlink') },
 ])
 const prompt = computed(() => selectedMode.value === 'custom' ? customPrompt.value : currentQuestion.value?.prompt || '')
 const canRun = computed(() => !restoringTask.value && !keyIssue.value && !loadingModels.value && models.value.includes(model.value) && (allReasoning.value ? reasoningQuestions.value.length > 0 && reasoningQuestions.value.every(question => question.prompt.trim()) : !!prompt.value.trim()))
@@ -283,7 +287,7 @@ async function loadHistory(append = false) {
     if (resultsPanel.value) resultsPanel.value.scrollTop=0
   }
   historyLoading.value=false
-  if (!props.show || !currentKey.value || selectedMode.value === 'custom') return
+  if (!props.show || !currentKey.value || selectedMode.value === 'custom' || selectedMode.value === 'bazaarlink') return
   const controller=new AbortController()
   historyRequest=controller;historyLoading.value=true
   try {

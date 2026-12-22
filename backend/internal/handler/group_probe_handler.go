@@ -33,6 +33,7 @@ type GroupProbeHandler struct {
 	inflight  map[int64]bool
 	tasks     map[int64]*probeTaskWork
 	callSlots chan struct{}
+	bazaar    *bazaarProbeService
 }
 
 func NewGroupProbeHandler(keys *service.APIKeyService, repo service.GroupProbeRepository) *GroupProbeHandler {
