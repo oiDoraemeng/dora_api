@@ -79,6 +79,17 @@ func RegisterUserRoutes(
 			}
 		}
 
+		if h.GroupProbe != nil {
+			probes := authenticated.Group("/group-probes")
+			probes.GET("/questions", h.GroupProbe.Questions)
+			probes.GET("/models", h.GroupProbe.Models)
+			probes.GET("/history", h.GroupProbe.History)
+			probes.POST("/run", panelRateLimiter.Heavy(), h.GroupProbe.Run)
+			probes.POST("/tasks", panelRateLimiter.Heavy(), h.GroupProbe.StartTask)
+			probes.GET("/tasks", h.GroupProbe.Task)
+			probes.POST("/tasks/:id/stop", h.GroupProbe.StopTask)
+		}
+
 		// API Key管理
 		keys := authenticated.Group("/keys")
 		{

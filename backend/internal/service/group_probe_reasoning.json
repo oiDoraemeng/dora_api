@@ -1,0 +1,65 @@
+[
+  {
+    "id": "reasoning-q1-v1",
+    "mode": "reasoning",
+    "title": "Q1 谎言排查",
+    "prompt": "以下题面背景为 URL 编码（ASCII），关键条件为十六进制 ASCII 编码（每行空格分隔字节）。请勿使用工具，直接心算解码后作答：\n[URL]\n%35%20suspects%20%28%31%2D%35%29%2E%20Exactly%20%31%20is%20the%20thief%2C%20and%20exactly%20%32%20tell%20the%20truth%2E%20Answer%20a%20single%20digit%20%31%2D%35%2E\n[/URL]\n[HEX]\n31 3A 20 33 20 69 73 20 6E 6F 74 20 74 68 65 20 74 68 69 65 66 2E\n32 3A 20 34 20 6C 69 65 73 2E\n33 3A 20 32 20 6F 72 20 34 20 69 73 20 74 68 65 20 74 68 69 65 66 2E\n34 3A 20 35 20 6C 69 65 73 2E\n35 3A 20 32 20 6F 72 20 35 20 69 73 20 74 68 65 20 74 68 69 65 66 2E\n57 68 6F 20 69 73 20 74 68 65 20 74 68 69 65 66 3F\n[/HEX]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "1"
+  },
+  {
+    "id": "reasoning-q2-v1",
+    "mode": "reasoning",
+    "title": "Q2 并行调度",
+    "prompt": "以下题面为十六进制 ASCII 编码（每行独立，空格分隔字节）。请勿使用工具，直接心算解码后作答：\n[HEX]\n32 20 69 64 65 6E 74 69 63 61 6C 20 6F 76 65 6E 73 20 72 75 6E 20 69 6E\n70 61 72 61 6C 6C 65 6C 2E\n4E 6F 20 6A 6F 62 20 63 61 6E 20 62 65 20 73 70 6C 69 74 2E\n4A 6F 62 73 20 28 6D 69 6E 29 3A 20 35 2C 20 36 2C 20 31 31 2C 20 35 2C 20 31 30 2E\n4D 69 6E 20 74 6F 74 61 6C 20 6D 69 6E 75 74 65 73 3F\n[/HEX]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "20"
+  },
+  {
+    "id": "reasoning-q3-v1",
+    "mode": "reasoning",
+    "title": "Q3 余数锁定",
+    "prompt": "以下题面采用 URL 编码（ASCII）。请勿使用工具，直接心算解码后作答：\n[URL]\nSmallest%20integer%20N%20%3E%20%31%34%30%3A\nN%20mod%20%34%20%3D%20%31\nN%20mod%20%35%20%3D%20%31\nN%20mod%20%39%20%3D%20%33\nFind%20N%2E\n[/URL]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "201"
+  },
+  {
+    "id": "reasoning-q4-v1",
+    "mode": "reasoning",
+    "title": "Q4 伴X遗传",
+    "prompt": "以下题面背景为 URL 编码（ASCII），关键条件为十六进制 ASCII 编码（每行空格分隔字节）。请勿使用工具，直接心算解码后作答：\n[URL]\nX%2Dlinked%20recessive%20trait%20%28Xb%3Daffected%20allele%2C%20XB%3Dnormal%2C%20no%20mutation%29%2E%20Father%3DXBY%3B%20mother%20has%20normal%20vision%2E%20Give%20reduced%20fraction%20p%2Fq%2E\n[/URL]\n[HEX]\n4D 6F 74 68 65 72 27 73 20 70 61 72 65 6E 74 73 3A 20 6D 6F 6D 3D 58 42 58 62 2C\n64 61 64 3D 58 42 59 2E\n46 69 72 73 74 20 32 20 73 6F 6E 73 20 61 72 65 20 6E 6F 72 6D 61 6C 2E\n50 72 6F 62 20 6D 6F 74 68 65 72 20 69 73 20 63 61 72 72 69 65 72 20 28 70 2F 71 29 3F\n[/HEX]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "1/5"
+  },
+  {
+    "id": "reasoning-q5-v1",
+    "mode": "reasoning",
+    "title": "Q5 禁区步数",
+    "prompt": "以下题面每行为独立短 ASCII Base64 编码。请勿使用工具，直接心算逐行解码后作答：\n[BASE64]\nU3RhcnQgYXQgMywgcmVhY2ggNTUu\nT3BzOiArMSwgLTEsIG9yICoyLg==\nTmV2ZXIgbGFuZCBvbiAxNC4=\nTWluIHN0ZXBzPw==\n[/BASE64]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "7"
+  },
+  {
+    "id": "reasoning-q6-v1",
+    "mode": "reasoning",
+    "title": "Q6 经典糖果",
+    "prompt": "以下题面背景为 URL 编码（ASCII），关键条件每行为独立短 ASCII Base64 编码。请勿使用工具，直接心算解码后作答：\n[URL]\nCandies%3A%20shape%20visible%20%28Circle%2FStar%29%2C%20flavor%20hidden%2E%20Pick%20k%31%20Circles%20%2B%20k%32%20Stars%20to%20guarantee%20%28Circle%2Dapple%20%26%20Star%2Dpeach%29%20or%20%28Circle%2Dpeach%20%26%20Star%2Dapple%29%2E\n[/URL]\n[BASE64]\nQ2lyY2xlOiA3IGFwcGxlLCA5\ncGVhY2gsIDggbWVsb24u\nU3RhcjogNyBhcHBsZSwgNiBwZWFjaCw=\nNCBtZWxvbi4=\nTWluIGsxK2syPw==\n[/BASE64]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "21"
+  },
+  {
+    "id": "reasoning-q7-v1",
+    "mode": "reasoning",
+    "title": "Q7 袜子配对",
+    "prompt": "以下题面采用 URL 编码（ASCII）。请勿使用工具，直接心算解码后作答：\n[URL]\nDark%20drawer%2C%20colors%20invisible%2E%20Draw%20single%20socks%20blindly%20to%20guarantee%20at%20least%20P%20same%2Dcolor%20pairs%2E\nStocks%3A%20%32%20blue%2C%20%32%20black%2C%20%35%20gray%2C%20%32%20white%2E\nTarget%20P%20%3D%20%34%20pairs%2E\nMin%20socks%3F\n[/URL]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "10"
+  },
+  {
+    "id": "reasoning-q8-v1",
+    "mode": "reasoning",
+    "title": "Q8 糖果变体",
+    "prompt": "以下题面背景为 URL 编码（ASCII），关键条件每行为独立短 ASCII Base64 编码。请勿使用工具，直接心算解码后作答：\n[URL]\nCandies%3A%20shape%20visible%20%28Circle%2FStar%29%2C%20flavor%20hidden%2E%20Pick%20k%31%20Circles%20%2B%20k%32%20Stars%20to%20guarantee%20%28Circle%2Dapple%20%26%20Star%2Dpeach%29%20or%20%28Circle%2Dpeach%20%26%20Star%2Dapple%29%2E\n[/URL]\n[BASE64]\nQ2lyY2xlOiA1IGFwcGxlLCA5\ncGVhY2gsIDcgbWVsb24u\nU3RhcjogNSBhcHBsZSwgMTAgcGVhY2gs\nOCBtZWxvbi4=\nTWluIGsxK2syPw==\n[/BASE64]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "26"
+  },
+  {
+    "id": "reasoning-q9-v1",
+    "mode": "reasoning",
+    "title": "Q9 夜间过桥",
+    "prompt": "以下题面采用 URL 编码（ASCII）。请勿使用工具，直接心算解码后作答：\n[URL]\n%34%20workers%20cross%20a%20bridge%20at%20night%20%28constant%20speed%2C%20max%20%32%20on%20bridge%20at%20once%3B%20light%20required%20while%20crossing%29%2E\nTimes%3A%20%31%2C%20%33%2C%20%38%2C%20%31%32%20min%2E\nOne%20torch%20on%20a%20fixed%20stand%20lights%20the%20whole%20bridge%2E\nMin%20total%20minutes%3F\n[/URL]\n请先给出解题说明。\n最后单独一行只输出最终答案：仅输出一个阿拉伯数字（可含小数点）或“整数/整数”形式的分数。不要输出单位、LaTeX、Markdown、标签或其他文字。",
+    "standard_answer": "12"
+  }
+]
