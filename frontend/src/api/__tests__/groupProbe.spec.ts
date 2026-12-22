@@ -1,122 +1,108 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getProbeModels, probeKeyIssue, probeSvgImage, runGroupProbe, type ProbeKey } from '../groupProbe'
-
-const fetchMock = vi.fn()
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getProbeHistoryPage, startProbeTask, getProbeTask, stopProbeTask, getProbeKeys, getProbeQuestions, getProbeHistory, getProbeModels, probeKeyIssue, probeSvgImage, runGroupProbe, type ProbeKey } from '../groupProbe'
+const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('../client', () => ({ apiClient: { get, post } }))
 const group = { id: 12, name: 'OpenAI group', platform: 'openai' }
 const apiKey: ProbeKey = { id: 91, key: 'sk-saved-key', name: 'Saved key', status: 'active', group_id: 12, group_ids: [12, 34], expires_at: null }
-const { create, update, remove } = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.fn() }))
-vi.mock('../keys', () => ({ keysAPI: { create, update, delete: remove } }))
-
-describe('saved-key group probes', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
-    vi.stubGlobal('fetch', fetchMock)
-    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'answer' } }], usage: { total_tokens: 80 } }) })
+describe('group probe panel API', () => {
+  beforeEach(() => { vi.resetAllMocks(); get.mockResolvedValue({ data: ['b', 'a', 'b'] }); post.mockResolvedValue({ data: { result: { text: 'answer' }, shared: true } }) })
+  it('loads models using the saved key ID and group, without transmitting its secret', async () => {
+    const signal = new AbortController().signal
+    expect(await getProbeModels(group, apiKey, signal)).toEqual(['a', 'b'])
+    expect(get).toHaveBeenCalledWith('/group-probes/models', { params: { key_id: 91, group_id: 12 }, timeout: 40000, signal })
+    expect(JSON.stringify(get.mock.calls)).not.toContain('sk-saved-key')
   })
-  afterEach(() => {
-    expect(create).not.toHaveBeenCalled()
-    expect(update).not.toHaveBeenCalled()
-    expect(remove).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
-    vi.useRealTimers()
+  it('reports a missing backend endpoint and rejects HTML responses', async () => {
+    get.mockRejectedValueOnce({ status: 404 })
+    await expect(getProbeModels(group, apiKey, new AbortController().signal)).rejects.toMatchObject({ reason: 'serviceUnavailable' })
+    get.mockResolvedValueOnce({ data: '<html>Wrong server</html>' })
+    await expect(getProbeModels(group, apiKey, new AbortController().signal)).rejects.toMatchObject({ reason: 'serviceUnavailable' })
   })
-
-  it('uses the saved key for normal billing and pins its selected bound group', async () => {
-    localStorage.setItem('auth_token', 'login-secret')
-    const reply = await runGroupProbe(group, apiKey, 'test-model', 'Question', new AbortController().signal)
-    expect(reply).toEqual({ text: 'answer', tokens: 80 })
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/v1/chat/completions'), expect.objectContaining({
-      headers: expect.objectContaining({ Authorization: 'Bearer sk-saved-key', 'X-Sub2API-Group-ID': '12' }),
-      body: expect.stringContaining('test-model'),
-    }))
-    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('login-secret')
-  })
-
   it.each([
-    [null, 'createFirst'],
-    [{ ...apiKey, id: 0 }, 'createFirst'],
-    [{ ...apiKey, key: '' }, 'createFirst'],
-    [{ ...apiKey, status: 'inactive' }, 'inactiveKey'],
-    [{ ...apiKey, status: 'quota_exhausted' }, 'inactiveKey'],
-    [{ ...apiKey, expires_at: '2020-01-01T00:00:00Z' }, 'inactiveKey'],
-    [{ ...apiKey, group_id: 55, group_ids: [55] }, 'saveGroupFirst'],
-  ] as const)('blocks model discovery and tests without a usable saved key (%s)', async (key, reason) => {
+    [null, 'createFirst'], [{ ...apiKey, id: 0 }, 'createFirst'], [{ ...apiKey, key: '' }, 'createFirst'],
+    [{ ...apiKey, status: 'inactive' }, 'inactiveKey'], [{ ...apiKey, status: 'quota_exhausted' }, 'inactiveKey'],
+    [{ ...apiKey, expires_at: '2020-01-01T00:00:00Z' }, 'inactiveKey'], [{ ...apiKey, group_id: 55, group_ids: [55] }, 'saveGroupFirst'],
+  ] as const)('rejects unusable saved keys before an API request', async (key, reason) => {
     expect(probeKeyIssue(key, 12)).toBe(reason)
     await expect(getProbeModels(group, key, new AbortController().signal)).rejects.toMatchObject({ reason })
-    await expect(runGroupProbe(group, key, 'm', 'p', new AbortController().signal)).rejects.toMatchObject({ reason })
-    expect(fetchMock).not.toHaveBeenCalled()
+    await expect(runGroupProbe(group, key, 'm', 'candy', '', new AbortController().signal)).rejects.toMatchObject({ reason })
+    expect(get).not.toHaveBeenCalled(); expect(post).not.toHaveBeenCalled()
   })
-
-  it.each([
-    ['anthropic', '/v1/messages', { content: [{ type: 'thinking', thinking: 'hidden' }, { type: 'text', text: 'Claude answer' }], usage: { input_tokens: 8, output_tokens: 12 } }, 'Claude answer', 20],
-    ['antigravity', '/antigravity/v1/messages', { content: [{ type: 'text', text: 'AG answer' }] }, 'AG answer', undefined],
-    ['gemini', '/v1beta/models/test-model:generateContent', { candidates: [{ content: { parts: [{ thought: true, text: 'hidden' }, { text: 'Gemini answer' }] } }], usageMetadata: { totalTokenCount: 30 } }, 'Gemini answer', 30],
-  ])('uses the native %s endpoint with the saved key', async (platform, path, data, text, tokens) => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => data })
-    const reply = await runGroupProbe({ ...group, platform: String(platform) }, apiKey, 'test-model', 'Question', new AbortController().signal)
-    expect(fetchMock.mock.calls[0][0]).toContain(path)
-    expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ Authorization: 'Bearer sk-saved-key', 'X-Sub2API-Group-ID': '12' })
-    expect(reply).toEqual({ text, tokens })
+  it.each(['candy', 'pelican'] as const)('lets the server choose the canonical %s prompt and return the shared result', async (mode) => {
+    const signal = new AbortController().signal
+    expect(await runGroupProbe(group, apiKey, 'm', mode, 'must not be shared', signal)).toEqual({ result: { text: 'answer' }, shared: true })
+    expect(post).toHaveBeenCalledWith('/group-probes/run', { key_id: 91, group_id: 12, model: 'm', mode }, { signal, timeout: 190000 })
+    expect(JSON.stringify(post.mock.calls)).not.toContain('must not be shared')
+    expect(JSON.stringify(post.mock.calls)).not.toContain('sk-saved-key')
   })
-
-  it('reports balance errors from the billable gateway', async () => {
-    fetchMock.mockResolvedValue({ ok: false, status: 403, json: async () => ({ error: { message: 'Insufficient balance' } }) })
-    await expect(runGroupProbe(group, apiKey, 'm', 'p', new AbortController().signal)).rejects.toThrow('Insufficient balance')
+  it('sends a custom prompt only for a private custom run', async () => {
+    const signal = new AbortController().signal
+    await runGroupProbe(group, apiKey, 'm', 'custom', 'private question', signal)
+    expect(post.mock.calls[0][1]).toEqual({ key_id: 91, group_id: 12, model: 'm', mode: 'custom', prompt: 'private question' })
   })
-
-  it('cancels a pending model request when the dialog closes', async () => {
-    const controller = new AbortController()
-    fetchMock.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
-    }))
-    const pending = getProbeModels(group, apiKey, controller.signal)
-    controller.abort()
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+  it('retrieves group/model shared history independently of the current user or key', async () => {
+    get.mockResolvedValue({ data: [{ id: 1, text: 'public answer' }] })
+    const signal = new AbortController().signal
+    expect(await getProbeHistory(12, 'm', 'candy-shapes-v1', signal)).toEqual([{ id: 1, text: 'public answer' }])
+    expect(get).toHaveBeenCalledWith('/group-probes/history', { params: { group_id: 12, model: 'm', question_id: 'candy-shapes-v1' }, signal })
   })
-
-  it.each([['models', 30_000], ['test', 180_000]] as const)('times out a slow %s request without changing the saved key', async (operation, timeout) => {
-    vi.useFakeTimers()
-    fetchMock.mockImplementation((_url, { signal }) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
-    }))
-    const request = operation === 'models' ? getProbeModels(group, apiKey, new AbortController().signal) : runGroupProbe(group, apiKey, 'm', 'p', new AbortController().signal)
-    const checked = expect(request).rejects.toMatchObject({ reason: 'timeout' })
-    await vi.advanceTimersByTimeAsync(timeout)
-    await checked
-  })
-
-  it('does not classify an empty response as successful', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ choices: [] }) })
-    await expect(runGroupProbe(group, apiKey, 'm', 'p', new AbortController().signal)).rejects.toMatchObject({ reason: 'emptyResponse' })
-  })
-
-  it('loads the model list with the saved key and scopes aggregate keys to the selected group', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: [{ id: 'b' }, { id: 'a' }, { id: 'b' }, { id: '' }, { id: null }] }) })
-    expect(await getProbeModels({ ...group, id: 34 }, apiKey, new AbortController().signal)).toEqual(['a', 'b'])
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/v1/models'), expect.objectContaining({
-      headers: { Authorization: 'Bearer sk-saved-key', 'X-Sub2API-Group-ID': '34' },
-    }))
-    expect(fetchMock.mock.calls[0][1].body).toBeUndefined()
-  })
-
-  it('loads Antigravity models through its dedicated endpoint', async () => {
-    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: [{ id: 'claude-test' }] }) })
-    expect(await getProbeModels({ ...group, platform: 'antigravity' }, apiKey, new AbortController().signal)).toEqual(['claude-test'])
-    expect(fetchMock.mock.calls[0][0]).toContain('/antigravity/v1/models')
-  })
-
-  it('keeps model-list gateway errors and handles HTML or empty model lists', async () => {
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { message: 'No available accounts' } }) })
-    await expect(getProbeModels(group, apiKey, new AbortController().signal)).rejects.toMatchObject({ reason: 'modelsFailed', message: 'No available accounts' })
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError('HTML response') } })
-    await expect(getProbeModels(group, apiKey, new AbortController().signal)).rejects.toMatchObject({ reason: 'modelsFailed', message: 'HTTP 502' })
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) })
-    expect(await getProbeModels(group, apiKey, new AbortController().signal)).toEqual([])
-  })
-
-  it('uses an image URL for valid SVG and rejects malformed or non-SVG output', () => {
+  it('renders SVG as an image URL and rejects malformed documents', () => {
     expect(probeSvgImage('<svg xmlns="http://www.w3.org/2000/svg"><circle r="2" /></svg>')).toMatch(/^data:image\/svg\+xml/)
     expect(probeSvgImage('<svg><broken></svg>')).toBeUndefined()
-    expect(probeSvgImage('<img src=x onerror=alert(1)>')).toBeUndefined()
+    expect(decodeURIComponent(probeSvgImage('<svg><circle r="2" /></svg>')!)).toContain('xmlns="http://www.w3.org/2000/svg"')
+  })
+  it('loads canonical prompts and rejects an unavailable question catalog', async () => {
+    const signal = new AbortController().signal
+    const questions = [{ id: 'reasoning-q1-v1', mode: 'reasoning', title: 'Q1', prompt: 'Original encoded prompt' }]
+    get.mockResolvedValueOnce({ data: questions })
+    expect(await getProbeQuestions(signal)).toEqual(questions)
+    expect(get).toHaveBeenLastCalledWith('/group-probes/questions', { signal })
+    get.mockResolvedValueOnce({ data: '<html>Wrong backend</html>' })
+    await expect(getProbeQuestions(signal)).rejects.toMatchObject({ reason: 'serviceUnavailable' })
+  })
+  it('sends a reasoning question ID while leaving the prompt under server control', async () => {
+    const signal = new AbortController().signal
+    await runGroupProbe(group, apiKey, 'm', 'reasoning', 'untrusted replacement', signal, 'reasoning-q2-v1')
+    expect(post.mock.calls[0][1]).toEqual({ key_id: 91, group_id: 12, model: 'm', mode: 'reasoning', question_id: 'reasoning-q2-v1' })
+  })
+
+  it('loads every key page and deduplicates keys', async () => {
+    const other = { ...apiKey, id: 92 }
+    get.mockResolvedValueOnce({ data: { items: [apiKey], pages: 2 } }).mockResolvedValueOnce({ data: { items: [apiKey, other], pages: 2 } })
+    const signal = new AbortController().signal
+    expect(await getProbeKeys(signal)).toEqual([apiKey, other])
+    expect(get.mock.calls.map(call => call[1].params)).toEqual([{ page: 1, page_size: 100, status: 'active' }, { page: 2, page_size: 100, status: 'active' }])
+    expect(get.mock.calls.every(call => call[1].signal === signal)).toBe(true)
+  })
+  it('stops key pagination on abort and rejects missing pagination', async () => {
+    const controller = new AbortController()
+    get.mockImplementationOnce(async () => { controller.abort(); return { data: { items: [apiKey], pages: 10 } } })
+    await expect(getProbeKeys(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(get).toHaveBeenCalledTimes(1)
+    get.mockResolvedValueOnce({ data: { items: [apiKey] } })
+    await expect(getProbeKeys(new AbortController().signal)).rejects.toMatchObject({ reason: 'serviceUnavailable' })
+  })
+
+  it('creates a recoverable reasoning task without sending a key secret or reference answer', async () => {
+    const signal = new AbortController().signal
+    await startProbeTask(group,apiKey,'m','all',signal)
+    expect(post).toHaveBeenCalledWith('/group-probes/tasks',{key_id:91,group_id:12,model:'m',question_id:'all'},{signal})
+    expect(JSON.stringify(post.mock.calls)).not.toContain(apiKey.key)
+    expect(JSON.stringify(post.mock.calls)).not.toContain('standard_answer')
+    await getProbeTask(91,signal)
+    expect(get).toHaveBeenCalledWith('/group-probes/tasks',{params:{key_id:91},signal})
+    await getProbeTask(91,signal,true)
+    expect(get).toHaveBeenLastCalledWith('/group-probes/tasks',{params:{key_id:91,active:1},signal})
+    await stopProbeTask('task-1')
+    expect(post).toHaveBeenLastCalledWith('/group-probes/tasks/task-1/stop')
+  })
+
+  it('requests twelve scoped history records using a stable cursor', async () => {
+    get.mockResolvedValue({data:{items:[],has_more:false,next_cursor:''}})
+    const signal=new AbortController().signal
+    await getProbeHistoryPage(12,'m','reasoning-all',91,'cursor-value',signal)
+    expect(get).toHaveBeenCalledWith('/group-probes/history',{params:{group_id:12,model:'m',question_id:'reasoning-all',page_size:12,key_id:91,cursor:'cursor-value'},signal})
+    get.mockResolvedValue({data:{items:[],has_more:true,next_cursor:''}})
+    await expect(getProbeHistoryPage(12,'','candy-shapes-v1',undefined,'',signal)).rejects.toMatchObject({reason:'serviceUnavailable'})
   })
 })

@@ -772,7 +772,7 @@
       @cancel="showResetRateLimitDialog = false"
     />
 
-    <GroupProbeModal v-if="probeGroup && probeKey" :show="true" :group="probeGroup" :api-key="probeKey" :groups="probeGroupsForKey(probeKey)" @close="probeGroup = null; probeKey = null" @tested="handleProbeTested" />
+    <GroupProbeModal v-if="probeGroup && probeKey" :show="true" :group="probeGroup" :api-key="probeKey" :groups="probeAvailableGroups" @close="probeGroup = null; probeKey = null" @tested="handleProbeTested" />
 
     <!-- Use Key Modal -->
     <UseKeyModal
@@ -1089,6 +1089,14 @@ const filterGroupId = ref<string | number>('')
 
 const probeGroup = ref<ProbeGroup | null>(null)
 const probeKey = ref<ApiKey | null>(null)
+const probeAvailableGroups = computed<ProbeGroup[]>(() => {
+  const available = new Map(groups.value.map((group) => [group.id, { id: group.id, name: group.name, platform: group.platform }]))
+  if (probeKey.value?.group && !available.has(probeKey.value.group.id)) {
+    const group = probeKey.value.group
+    available.set(group.id, { id: group.id, name: group.name, platform: group.platform })
+  }
+  return [...available.values()]
+})
 const probeGroupsForKey = (key: ApiKey): ProbeGroup[] => {
   const ids = [...new Set([...(key.group_ids || []), ...(key.group_id ? [key.group_id] : [])])]
   return ids.flatMap((id) => {

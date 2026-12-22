@@ -17,6 +17,9 @@
             <h3 :id="dialogId" class="modal-title">
               <slot name="title">{{ title }}</slot>
             </h3>
+            <div v-if="$slots['header-actions']" class="ml-auto mr-3 flex min-w-0 items-center gap-2">
+              <slot name="header-actions" />
+            </div>
             <button
               v-if="showCloseButton"
               @click="emit('close')"
